@@ -302,7 +302,7 @@ function renderTop() {
 }
 function render() { renderTop(); const v = $("#view"); v.innerHTML = VIEWS[step](); hydrate(v); afterRender[step]?.(); }
 
-const fileBtn = (act, label, accept = "image/*", extra = "", multiple = false) => `<label class="row" style="display:inline-flex;margin:0"><span class="pri" style="background:var(--pan2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;color:var(--tx)">${label}</span><input type="file" hidden accept="${accept}" data-file="${act}" ${extra} ${multiple ? "multiple" : ""}></label>`;
+const fileBtn = (act, label, accept = "image/*", extra = "", multiple = false) => `<label class="row" style="display:inline-flex;margin:0"><span style="background:var(--or);border:1.5px solid var(--or);border-radius:8px;padding:7px 12px;cursor:pointer;color:#fff;font-weight:600">${label}</span><input type="file" hidden accept="${accept}" data-file="${act}" ${extra} ${multiple ? "multiple" : ""}></label>`;
 const img = (id, cls = "thumb") => id ? `<img class="${cls}" data-blob="${id}">` : `<div class="${cls}" style="display:grid;place-items:center;color:var(--mut)">görsel yok</div>`;
 const inp = (path, val, ph = "", type = "text") => `<input type="${type}" data-bind="${path}" value="${esc(val)}" placeholder="${esc(ph)}">`;
 const area = (path, val, ph = "") => `<textarea data-bind="${path}" placeholder="${esc(ph)}">${esc(val)}</textarea>`;
