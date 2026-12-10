@@ -328,3 +328,4 @@ button.mainon{background:var(--or);color:#0B0B0B;border-color:var(--or)}
 .mvnone{width:84px;height:84px;border-radius:8px;background:#1a1a1a;display:grid;place-items:center;font-size:24px;color:var(--mut)}
 .mvbadge{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.75);color:#fff;font-size:10px;font-weight:600;padding:2px 5px;border-radius:5px}
 .moodlink{margin-top:10px;gap:8px;flex-wrap:nowrap}.moodlink input{flex:1;height:36px;font-size:13px}
+.stuck{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;height:100%;padding:16px;text-align:center}

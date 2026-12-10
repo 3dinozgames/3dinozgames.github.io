@@ -209,7 +209,7 @@ async function genImage(prompt, imageBlobIds, aspect, label) {
   try { id = await submit("image", m.build(prompt, urls, aspect), label, m.usd); }
   catch (e) { if (!/model_disabled|model_not_found|model_blocked/.test(e.message) || m === MODELS.image.grok_image_2) throw e;
     modelState[P.imageModel] = "off"; toast(`${m.name} şu an kapalı; Grok Image 2 ile üretiliyor.`); m = MODELS.image.grok_image_2; id = await submit("image", m.build(prompt, urls, aspect), label, m.usd); }
-  const j = await waitResult(id); const u = resultURL(j); if (!u) throw new Error("Sonuç görseli yok");
+  const j = await waitResult(id, null, 6 * 60e3); const u = resultURL(j); if (!u) throw new Error("Sonuç görseli yok");
   return fetchToBlob(u);
 }
 

@@ -77,17 +77,20 @@ const Cloud = {
   blobIds(p) { const s = new Set(); JSON.stringify(p).replace(/"(b_[a-z0-9]{4,})"/g, (_, id) => (s.add(id), "")); return [...s]; },
   async flush() {
     if (this.busy || !this.user || !this.q.size || !navigator.onLine) return; this.busy = true; this.setState("saving");
+    const tmo = (pr, ms, what) => Promise.race([pr, new Promise((_, j) => setTimeout(() => j(new Error(what + " zaman aşımı")), ms))]);
     try { for (const [id, p] of [...this.q]) {
-        for (const b of this.blobIds(p)) if (!this.uploaded.has(b)) await this.putBlob(b);
+        for (const b of this.blobIds(p)) if (!this.uploaded.has(b) && !this.skip?.has(b)) {
+          try { await tmo(this.putBlob(b), 120000, "dosya yükleme"); } catch (e) { console.warn("bulut dosya", b, e); (this.skip ||= new Set()).add(b); this.lastErr = "Bazı dosyalar yüklenemedi: " + (e.message || e); } }
         const clean = JSON.parse(JSON.stringify(p, (k, v) => k.startsWith("_") ? undefined : v));
-        const { error } = await this.sb.from("projects").upsert({ id, user_id: this.uid(), name: p.name, data: clean, updated_at: new Date(p.updated || Date.now()).toISOString(), deleted: false });
+        const { error } = await tmo(this.sb.from("projects").upsert({ id, user_id: this.uid(), name: p.name, data: clean, updated_at: new Date(p.updated || Date.now()).toISOString(), deleted: false }), 45000, "proje kaydı");
         if (error) throw error; if (this.q.get(id) === p) this.q.delete(id); }
       this.failed = 0; this.setState(this.q.size ? "pending" : "ok");
-    } catch (e) { console.warn("bulut kaydı", e); this.failed++; this.setState("err"); }
+    } catch (e) { console.warn("bulut kaydı", e); this.failed++; this.lastErr = e.message || String(e); this.setState("err"); }
     finally { this.busy = false; if (this.q.size && !this.failed) setTimeout(() => this.flush(), 500); }
   },
   async putBlob(id) {
     const b = await DB.get("blobs", id); if (!b) { this.uploaded.add(id); return; }
+    if (b.size > 48e6) throw new Error(`dosya çok büyük (${Math.round(b.size / 1e6)} MB, sınır 50 MB)`);
     const { error } = await this.sb.storage.from("zm").upload(`${this.uid()}/${id}`, b, { upsert: true, contentType: b.type || "application/octet-stream" });
     if (error && !/exists|Duplicate/i.test(error.message)) throw error; this.uploaded.add(id); this.saveUploaded();
   },
@@ -99,7 +102,7 @@ const Cloud = {
   async remove(id) { this.q.delete(id); if (this.user) await this.sb.from("projects").delete().eq("id", id); },
   setState(s) { this.state = s; const el = document.getElementById("cloudState"); if (!el) return;
     const t = { ok: ["☁ Kaydedildi", "on"], saving: ["☁ Kaydediliyor…", ""], pending: ["☁ Kaydedilecek", ""], err: ["☁ Kaydedilemedi", "err"] }[s] || ["", ""];
-    el.textContent = t[0]; el.className = "pill " + t[1]; el.title = s === "err" ? "Bağlantı gelince tekrar denenecek" : ""; },
+    el.textContent = t[0]; el.className = "pill " + t[1]; el.title = s === "err" ? `${this.lastErr || ""} — 20 sn'de bir tekrar denenecek` : this.lastErr || ""; },
 
   /* ---- kullanıcı menüsü ve yönetim ---- */
   topbar() { const c = document.getElementById("connState"); if (!c || document.getElementById("userBtn")) return;
