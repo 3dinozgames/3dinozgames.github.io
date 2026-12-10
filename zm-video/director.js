@@ -419,8 +419,10 @@ function slotEditor(m, o, k) { const sl = slotOf(o, k); const t = SLOTS.find(x =
     <label>Kısa tarif <span class="muted">(isteğe bağlı)</span></label><input type="text" data-bind="outfits.${P.outfits.indexOf(o)}.slots.${k}.desc" value="${esc(sl.desc || "")}" placeholder="ör. siyah deri ceket, dar kesim">
   </div>`; }
 async function slotAddBlob(mid, k, blobId, title) { const o = ensureOutfit(byId(P.models, mid)); const sl = slotOf(o, k); sl.imgs.push(blobId); if (title && !sl.title) sl.title = title; outfitChanged(o); save(); render(); }
+async function toJpeg(blob) { if (/jpeg|png/.test(blob.type)) return blob;
+  try { const bm = await createImageBitmap(blob); const c = document.createElement("canvas"); c.width = bm.width; c.height = bm.height; c.getContext("2d").drawImage(bm, 0, 0); return await new Promise(r => c.toBlob(r, "image/jpeg", 0.92)); } catch { return blob; } }
 async function grab(url, referer) { const r = await fetch(S.proxy + "/grab", { method: "POST", headers: { "x-app-token": S.token, "content-type": "application/json" }, body: JSON.stringify({ url, referer: referer || "" }) });
-  const ct = r.headers.get("content-type") || ""; if (ct.startsWith("image/")) return { blob: await r.blob() };
+  const ct = r.headers.get("content-type") || ""; if (ct.startsWith("image/")) return { blob: await toJpeg(await r.blob()) };
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Link açılamadı"); return j; }
 async function slotFromUrl(mid, k, url) {
   url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; }
