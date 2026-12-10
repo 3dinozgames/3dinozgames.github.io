@@ -82,7 +82,7 @@ Return ONLY JSON:
   w.shots = plan.shots.map(s => ({ id: uid(), title: s.title, dur: +((+s.dur || 3) * target / sum).toFixed(1), move: MOVE_EN[s.move] ? s.move : "push",
     productId: (prods[s.product] || prods[0]).id, people: (s.people || []).filter(i => P.models[i]).map(i => P.models[i].id),
     claim: verifiedClaims().includes((s.claim || "").trim()) ? s.claim.trim() : "", desc: s.desc || "", framePrompt: s.frame_prompt, motionPrompt: s.motion_prompt, frame: null, status: "bekliyor", tries: 0, note: "" }));
-  w.stage = "board"; save(); wlog(`Plan hazır: ${w.shots.length} sahne`);
+  w.stage = "board"; w.planSig = planSig(); save(); wlog(`Plan hazır: ${w.shots.length} sahne`);
 }
 
 /* ---------- 2) kareler: üret → Claude kontrol → gerekirse yeniden ---------- */
@@ -588,7 +588,7 @@ function summaryCard() { const q = Q(); const plc = QUICK.find(([pk, ik]) => P.p
 VIEWS.w2 = () => { const w = W();
   if (!w.shots.length && !wzBusy && !w.log[0]?.msg.startsWith("Hata")) return stepHead("Storyboard", "Her şey hazırsa yapay zekâ yönetmen sahneleri planlar, her sahnenin karesini üretir ve kontrol eder (~1–2 dk, kare başı birkaç sent).")
     + summaryCard() + `<div class="card row gobar"><button class="ghost" data-step="${nextStep("w2", -1)}">← Geri</button><div class="grow"></div>${Q().models && !P.models.length ? `<span style="color:#ffb38a">Manken adımında en az bir manken seçin.</span>` : ""}<button class="big" data-act="wzPlan2" ${prodDone() && !(Q().models && !P.models.length) ? "" : "disabled"}>Storyboard'u hazırla →<small>önce kareleri görüp onaylayacaksınız</small></button></div>`;
-  return stepHead("Storyboard", "") + secBoard().replace('<h2 class="sech">Storyboard</h2>', "") + (w.shots.length && !wzBusy ? `<div class="row" style="margin-top:6px"><button class="sm ghost" data-act="wzReplan2">Baştan planla</button></div>` : ""); };
+  return stepHead("Storyboard", "") + staleBanner() + secBoard().replace('<h2 class="sech">Storyboard</h2>', "") + (w.shots.length && !wzBusy ? `<div class="row" style="margin-top:6px;gap:8px"><button class="sm" data-act="sbRebuild">↻ Yeni prompt ile storyboard'u baştan oluştur</button><button class="sm ghost danger" data-act="sbClear">Kareleri sil</button></div>` : ""); };
 VIEWS.w3 = () => { const v = secVideo(); return stepHead("Video", "") + (v ? v.replace('<h2 class="sech">Video</h2>', "") : `<div class="card">Önce storyboard'u onaylayın. <button class="sm" data-step="w2">Storyboard'a git</button></div>`); };
 
 Object.assign(ACTS, {
@@ -862,7 +862,7 @@ VIEWS.s_brief = () => { const w = W(); const a = w.interpAsk; const confirmed = 
   else if (confirmed && !briefEditing) body = `<div class="card"><div class="qt" style="margin-bottom:6px">Tarifiniz</div><div class="muted">“${esc(w.brief)}”</div>
       <div class="okbox" style="margin-top:14px"><b>✓ ${esc(w.interp.label)}</b><div>${esc(w.interp.text)}</div></div>
       ${w.interp.rich ? `<label style="margin-top:14px">Zenginleştirilmiş prompt <span class="muted">— storyboard ve videolar buna göre üretilir; isterseniz düzenleyin</span></label><textarea id="richEdit" class="richedit">${esc(w.interp.rich)}</textarea>` : ""}
-      <div class="row" style="margin-top:12px"><button class="sm ghost" data-act="briefEdit">Tarifi değiştir</button>${a?.options?.length > 1 ? `<button class="sm ghost" data-act="briefReask">Diğer seçenekleri gör</button>` : ""}</div></div>` + navBar("s_brief", true);
+      ${staleBanner()}<div class="row" style="margin-top:12px"><button class="sm ghost" data-act="briefEdit">Tarifi değiştir</button>${a?.options?.length > 1 ? `<button class="sm ghost" data-act="briefReask">Diğer seçenekleri gör</button>` : ""}</div></div>` + navBar("s_brief", true);
   else if (asked) body = interpCard();
   else body = `<div class="card"><textarea id="wzBrief" style="min-height:150px" placeholder="Nerede geçsin, nasıl bir hava olsun, ürün nasıl görünsün, ne olsun? Birkaç cümle yeterli. Hangi dilde yazarsanız öneriler de o dilde gelir.">${esc(w.brief || "")}</textarea>
       <div class="row small" style="margin-top:6px"><span class="muted">Örnek:</span>${EX_BRIEFS.map(([t], k) => `<button class="sm ghost" data-act="wzEx" data-i="${k}">${t}</button>`).join("")}</div>
@@ -950,3 +950,17 @@ Object.assign(ACTS, {
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "moodUrl") { e.preventDefault(); addMoodLink(e.target.value); } });
 
 document.addEventListener("input", e => { if (e.target.id !== "richEdit") return; const w = W(); if (!w.interp) return; w.interp.rich = e.target.value; w.interp.richEdited = true; save(); });
+
+/* ---------- tarif değişince eski storyboard: sil / yeni promptla baştan oluştur ---------- */
+function planSig() { const w = W(); return JSON.stringify([w.brief || "", w.interp?.label || "", w.interp?.rich || "", (w.mood || []).length, (w.moodVids || []).length]); }
+const isStale = () => { const w = W(); return w.shots.length > 0 && !wzBusy && !!w.interp && w.planSig !== planSig(); };
+function staleBanner() { if (!isStale()) return "";
+  return `<div class="card stale"><div><b>Storyboard eski tarifle hazırlanmış</b><div class="small muted">Tarifi ya da promptu değiştirdiniz; mevcut ${W().shots.length} kare${W().final || W().shots.some(s => s.video) ? " ve videolar" : ""} eski prompta göre.</div></div><div class="grow"></div>
+    <button class="ghost danger sm" data-act="sbClear">Eski kareleri sil</button><button class="sm" data-act="sbRebuild">Yeni prompt ile storyboard'u baştan oluştur →</button></div>`; }
+function clearBoard() { const w = W(); w.shots = []; w.final = null; w.gate = null; w.stage = "brief"; w.planSig = null; P.exports = (P.exports || []).filter(x => P.isDemo); save(); }
+Object.assign(ACTS, {
+  sbClear: () => { const w = W(); if (!confirm(`Mevcut ${w.shots.length} storyboard karesi${w.shots.some(s => s.video) || w.final ? " ve videolar" : ""} silinsin mi? Bu geri alınamaz.`)) return; clearBoard(); toast("Eski kareler silindi"); render(); },
+  sbRebuild: () => { const w = W(); if (!(w.interp && w.interp.for === w.brief)) { step = "s_brief"; render(); toast("Önce yeni tarifinizi onaylayın"); return; }
+    if (w.shots.length && !confirm("Mevcut storyboard silinip yeni promptla baştan oluşturulsun mu?")) return; if (!AUTH()) return askKey();
+    clearBoard(); askNotify(); step = "w2"; runBoard(); render(); },
+});
