@@ -453,7 +453,11 @@ function updateCost() { if (!P) { $("#costBadge").textContent = ""; $("#costBadg
 function renderTop() {
   $("#curProj").innerHTML = P && step !== "home" ? `<span class="muted">Açık proje:</span> <b>${esc(P.name)}</b>` : "";
   $("#myProj").classList.toggle("on", step === "home");
-  $("#steps").innerHTML = `<a data-step="home" class="${step === "home" ? "on" : ""}"><b>📁</b>Projelerim</a>` + (P && step !== "home" ? `<div class="navproj">${esc(P.name)}</div>` + STEPS.map(([k, n], i) => (k === "models" || k === "outfits") && !P.useModels ? `<a class="off" title="Projede manken yok. Proje adımında 'Videoda manken olacak' seçeneğini açın."><b>${i + 1}</b>${n}</a>` : `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}${(k === "prod" || k === "edit") && !P.boardApproved ? ' <span title="Storyboard onayı gerekli">🔒</span>' : ""}</a>`).join("") : "");
+  const adv = STEPS.map(([k, n], i) => (k === "models" || k === "outfits") && !P?.useModels ? `<a class="off"><b>${i + 1}</b>${n}</a>` : `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}${(k === "prod" || k === "edit") && !P.boardApproved ? ' <span>🔒</span>' : ""}</a>`).join("");
+  const wz = [["w1", "Brief"], ["w2", "Storyboard"], ["w3", "Video"]];
+  $("#steps").innerHTML = `<a data-step="home" class="${step === "home" ? "on" : ""}"><b>📁</b>Projelerim</a>` + (P && step !== "home" ? `<div class="navproj">${esc(P.name)}</div>`
+    + wz.map(([k, n], i) => `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}</a>`).join("")
+    + `<details class="navadv" ${STEPS.some(s => s[0] === step) ? "open" : ""}><summary>Gelişmiş ayarlar</summary>${adv}</details>` : "");
   updateCost();
 }
 const DEMO_HELP = {
@@ -821,8 +825,8 @@ const ACTS = {
   fmt: el => { P.format = el.dataset.f; const it = P.platform && PLATFORMS[P.platform].items.find(x => x[0] === P.placement); if (it && it[2] !== P.format) P.placement = null; save(); render(); },
   platform: el => { P.platform = P.platform === el.dataset.v ? null : el.dataset.v; P.placement = null; const its = P.platform && PLATFORMS[P.platform].items; if (its?.length === 1) { P.placement = its[0][0]; P.format = its[0][2]; P.duration = its[0][3]; } save(); render(); },
   placement: el => { const it = PLATFORMS[P.platform].items.find(x => x[0] === el.dataset.v); P.placement = it[0]; P.format = it[2]; P.duration = it[3]; save(); render(); },
-  createProj: async () => { const n = ($("#newName").value || "").trim() || "Yeni reklam"; const p = newProject(n); p.updated = Date.now(); await DB.put("projects", p.id, p); projects.unshift(p); P = p; localStorage.setItem("zm-last", p.id); step = "proj"; render(); },
-  openProj: (el, e) => { if (e?.target.closest("button") && e.target.closest("button") !== el) return; P = projects.find(p => p.id === el.dataset.id); localStorage.setItem("zm-last", P.id); step = "proj"; resumePending(); render(); },
+  createProj: async () => { const n = ($("#newName").value || "").trim() || "Yeni reklam"; const p = newProject(n); p.updated = Date.now(); await DB.put("projects", p.id, p); projects.unshift(p); P = p; localStorage.setItem("zm-last", p.id); step = "w1"; render(); },
+  openProj: (el, e) => { if (e?.target.closest("button") && e.target.closest("button") !== el) return; P = projects.find(p => p.id === el.dataset.id); localStorage.setItem("zm-last", P.id); step = P.isDemo ? "w3" : "w1"; resumePending(); render(); },
   resetDemo: async el => { if (!confirm("Demo proje ilk haline dönsün mü? Demoda yaptığınız değişiklikler silinir.")) return; const old = projects.find(p => p.id === el.dataset.id);
     const p = await buildDemo(old.id); projects = projects.map(x => x.id === p.id ? p : x); if (P?.id === p.id) P = p; toast("Demo sıfırlandı"); render(); },
   dupProjId: async el => { const src = projects.find(p => p.id === el.dataset.id); const c = structuredClone(src); c.id = "p_" + uid(); c.name = c.name.replace(/^DEMO · /, "") + " (kopya)"; c.isDemo = false; c.created = c.updated = Date.now(); await DB.put("projects", c.id, c); projects.unshift(c); render(); },
