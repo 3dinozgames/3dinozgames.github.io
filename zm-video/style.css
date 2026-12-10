@@ -93,3 +93,12 @@ button.wide{width:100%;margin-top:8px}
 details summary{cursor:pointer;color:var(--or);font-weight:600}
 #logoPrev{max-height:520px}
 @media(max-width:900px){.logogrid{grid-template-columns:1fr}}
+
+.navproj{margin:14px 12px 6px;padding-top:12px;border-top:1px solid var(--line);color:var(--mut);font-size:13px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#curProj{font-size:15px;max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.projgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.pcard{border:1.5px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;background:#000;transition:border-color .15s}
+.pcard:hover{border-color:var(--or)}
+.pthumb{height:170px;background:#0b0d16;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;border-bottom:1px solid var(--line)}
+.pthumb img{height:100%;max-width:32%;object-fit:contain}.pthumb video{height:100%;border-radius:8px}
+.pbody{padding:14px 16px}.pbody > div{margin-top:3px}.pname{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

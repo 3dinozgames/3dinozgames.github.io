@@ -105,13 +105,12 @@ function newProject(name = "Yeni proje") {
 }
 let P = null, projects = [];
 let saveT;
-function save() { clearTimeout(saveT); saveT = setTimeout(() => DB.put("projects", P.id, P), 300); }
+function save() { if (!P) return; P.updated = Date.now(); clearTimeout(saveT); const p = P; saveT = setTimeout(() => DB.put("projects", p.id, p), 300); }
 async function loadProjects() {
   const keys = await DB.keys("projects");
-  projects = (await Promise.all(keys.map(k => DB.get("projects", k)))).filter(Boolean).sort((a, b) => b.created - a.created);
-  if (!projects.length) { const p = newProject("İlk proje"); await DB.put("projects", p.id, p); projects = [p]; }
+  projects = (await Promise.all(keys.map(k => DB.get("projects", k)))).filter(Boolean).sort((a, b) => (b.updated || b.created) - (a.updated || a.created));
   const last = localStorage.getItem("zm-last");
-  P = projects.find(p => p.id === last) || projects[0];
+  P = projects.find(p => p.id === last) || projects[0] || null;
   for (const p of projects) { if (!MODELS.image[p.imageModel]) p.imageModel = "grok_image_2"; if (!MODELS.video[p.videoModel]) p.videoModel = "seedance_2_5"; p.boardApproved ??= false; p.useModels ??= p.models.length > 0; }
 }
 function setPath(obj, path, val) { const ks = path.split("."); let o = obj; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks.at(-1)] = val; }
@@ -338,14 +337,14 @@ const STEPS = [
   ["proj", "Proje"], ["products", "Ürünler"], ["models", "Mankenler"], ["outfits", "Kombinler"],
   ["refs", "Referans videolar"], ["board", "Storyboard"], ["prod", "Üretim"], ["edit", "Kurgu & format"], ["cost", "Maliyet"],
 ];
-let step = localStorage.getItem("zm-step") || "proj"; if (step === "conn") step = "proj";
-function updateCost() { const t = P.costs.reduce((a, c) => a + c.usd, 0); $("#costBadge").textContent = "$" + t.toFixed(2); }
+let step = "home";
+function updateCost() { if (!P) { $("#costBadge").textContent = ""; $("#costBadge").style.display = "none"; return; } $("#costBadge").style.display = ""; const t = P.costs.reduce((a, c) => a + c.usd, 0); $("#costBadge").textContent = "$" + t.toFixed(2); }
 function renderTop() {
-  $("#projSel").innerHTML = projects.map(p => `<option value="${p.id}" ${p.id === P.id ? "selected" : ""}>${esc(p.name)}</option>`).join("");
-  $("#steps").innerHTML = STEPS.map(([k, n], i) => (k === "models" || k === "outfits") && !P.useModels ? `<a class="off" title="Projede manken yok. Proje adımında 'Videoda manken olacak' seçeneğini açın."><b>${i + 1}</b>${n}</a>` : `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}${(k === "prod" || k === "edit") && !P.boardApproved ? ' <span title="Storyboard onayı gerekli">🔒</span>' : ""}</a>`).join("");
+  $("#curProj").innerHTML = P && step !== "home" ? `<span class="muted">Proje:</span> <b>${esc(P.name)}</b>` : "";
+  $("#steps").innerHTML = `<a data-step="home" class="${step === "home" ? "on" : ""}"><b>☰</b>Projelerim</a>` + (P && step !== "home" ? `<div class="navproj">${esc(P.name)}</div>` + STEPS.map(([k, n], i) => (k === "models" || k === "outfits") && !P.useModels ? `<a class="off" title="Projede manken yok. Proje adımında 'Videoda manken olacak' seçeneğini açın."><b>${i + 1}</b>${n}</a>` : `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}${(k === "prod" || k === "edit") && !P.boardApproved ? ' <span title="Storyboard onayı gerekli">🔒</span>' : ""}</a>`).join("") : "");
   updateCost();
 }
-function render() { if ((step === "models" || step === "outfits") && !P.useModels) step = "proj"; renderTop(); const v = $("#view"); v.innerHTML = VIEWS[step](); hydrate(v); afterRender[step]?.(); }
+function render() { if (!P) step = "home"; if ((step === "models" || step === "outfits") && !P.useModels) step = "proj"; renderTop(); const v = $("#view"); v.innerHTML = VIEWS[step](); hydrate(v); afterRender[step]?.(); }
 
 const fileBtn = (act, label, accept = "image/*", extra = "", multiple = false) => `<label class="row" style="display:inline-flex;margin:0"><span class="btn">${label}</span><input type="file" hidden accept="${accept}" data-file="${act}" ${extra} ${multiple ? "multiple" : ""}></label>`;
 const img = (id, cls = "thumb") => id ? `<img class="${cls}" data-blob="${id}">` : `<div class="${cls}" style="display:grid;place-items:center;color:var(--mut)">görsel yok</div>`;
@@ -354,7 +353,28 @@ const area = (path, val, ph = "") => `<textarea data-bind="${path}" placeholder=
 const selLive = (path, val, opts) => `<select data-live="${path}">${Object.entries(opts).map(([k, n]) => `<option value="${k}" ${k == val ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
 const sel = (path, val, opts) => `<select data-bind="${path}">${Object.entries(opts).map(([k, n]) => `<option value="${k}" ${k == val ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
 
+const fmtDate = t => t ? new Date(t).toLocaleString("tr", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+function projStatus(p) {
+  if (p.exports?.length) return ["ok", "Video hazır"];
+  if (p.shots?.some(s => s.takes?.some(t => t.blob))) return ["warn", "Üretimde"];
+  if (p.boardApproved) return ["ok", "Storyboard onaylı"];
+  if (p.shots?.length) return ["warn", "Storyboard hazırlanıyor"];
+  if (p.products?.some(x => x.img)) return ["", "Ürünler eklendi"];
+  return ["", "Yeni"];
+}
 const VIEWS = {
+  home: () => `<h1>Projelerim</h1><p class="sub">Oluşturduğunuz tüm reklam projeleri burada. Devam etmek için bir projeye tıklayın.</p>
+    <div class="card row"><input type="text" id="newName" placeholder="Yeni proje adı, ör. Lumberjack kış reklamı" style="flex:1;min-width:240px"><button data-act="createProj">+ Yeni proje oluştur</button></div>
+    ${projects.length ? `<div class="projgrid">${projects.map(p => { const [cls, st] = projStatus(p); const thumbs = (p.products || []).filter(x => x.img).slice(0, 3); const ex = p.exports?.[0];
+      return `<div class="pcard" data-act="openProj" data-id="${p.id}">
+        <div class="pthumb">${ex ? `<video data-blob="${ex.blob}" muted playsinline preload="metadata"></video>` : thumbs.length ? thumbs.map(x => `<img data-blob="${x.cutout || x.img}">`).join("") : `<span class="muted">Görsel yok</span>`}</div>
+        <div class="pbody"><div class="row" style="flex-wrap:nowrap"><b class="pname">${esc(p.name)}</b><div class="grow"></div><span class="tag ${cls}">${st}</span></div>
+          <div class="muted small">${esc(p.brand || "Marka girilmedi")} · ${p.format} · ${p.duration} sn</div>
+          <div class="muted small">${(p.products || []).filter(x => x.img).length} ürün · ${(p.shots || []).length} sahne · ${(p.exports || []).length} video</div>
+          <div class="muted small">Son değişiklik: ${fmtDate(p.updated || p.created)}</div>
+          <div class="row" style="margin-top:10px"><button data-act="openProj" data-id="${p.id}">Aç</button><button class="ghost sm" data-act="dupProjId" data-id="${p.id}">Kopyala</button><button class="danger sm" data-act="delProjId" data-id="${p.id}">Sil</button></div></div></div>`; }).join("")}</div>`
+    : `<div class="card" style="text-align:center;padding:40px"><div style="font-size:18px;margin-bottom:6px">Henüz proje yok</div><div class="muted">Yukarıdan bir ad yazıp ilk projenizi oluşturun.</div></div>`}`,
+
   proj: () => `
     <h1>Proje</h1><p class="sub">Reklamın temel bilgileri. Yukarıdan aşağı doldurun.</p>
     <div class="card"><h2 class="ct"><span class="no">1</span>Temel bilgiler</h2><div class="grid">
@@ -601,8 +621,12 @@ const ACTS = {
       const t = await fetch(S.proxy + "/api/requests/test/status", { headers: { "x-app-token": S.token } });
       out.textContent = t.status === 401 ? "Uygulama anahtarı yanlış." : "Bağlantı tamam ✓"; checkConn(); } catch (e) { out.textContent = "Ulaşılamadı: " + e.message; } },
   fmt: el => { P.format = el.dataset.f; save(); render(); },
+  createProj: async () => { const n = ($("#newName").value || "").trim() || "Yeni reklam"; const p = newProject(n); p.updated = Date.now(); await DB.put("projects", p.id, p); projects.unshift(p); P = p; localStorage.setItem("zm-last", p.id); step = "proj"; render(); },
+  openProj: (el, e) => { if (e?.target.closest("button") && e.target.closest("button") !== el) return; P = projects.find(p => p.id === el.dataset.id); localStorage.setItem("zm-last", P.id); step = "proj"; resumePending(); render(); },
+  dupProjId: async el => { const src = projects.find(p => p.id === el.dataset.id); const c = structuredClone(src); c.id = "p_" + uid(); c.name += " (kopya)"; c.created = c.updated = Date.now(); await DB.put("projects", c.id, c); projects.unshift(c); render(); },
+  delProjId: async el => { const p = projects.find(x => x.id === el.dataset.id); if (!confirm(`"${p.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", p.id); projects = projects.filter(x => x !== p); if (P?.id === p.id) P = projects[0] || null; render(); },
   dupProj: async () => { const c = structuredClone(P); c.id = "p_" + uid(); c.name += " (kopya)"; c.created = Date.now(); await DB.put("projects", c.id, c); projects.unshift(c); P = c; localStorage.setItem("zm-last", c.id); render(); },
-  delProj: async () => { if (!confirm(`"${P.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", P.id); await loadProjects(); render(); },
+  delProj: async () => { if (!confirm(`"${P.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", P.id); projects = projects.filter(x => x.id !== P.id); P = projects[0] || null; step = "home"; render(); },
   addClaim: el => { P.products[el.dataset.i].claims.push({ text: "", verified: false }); save(); render(); },
   delClaim: el => { P.products[el.dataset.i].claims.splice(el.dataset.j, 1); save(); render(); },
   delItem: el => { if (!confirm("Silinsin mi?")) return; if (el.dataset.list === "shots") unapprove(); const arr = P[el.dataset.list]; const [x] = arr.splice(el.dataset.i, 1); if (el.dataset.list === "models") P.outfits = P.outfits.filter(o => o.modelId !== x.id); save(); render(); },
@@ -712,7 +736,7 @@ const FILES = {
 /* ---------- olay bağlama ---------- */
 document.addEventListener("click", e => {
   const st = e.target.closest("[data-step]"); if (st) { step = st.dataset.step; localStorage.setItem("zm-step", step); render(); return; }
-  const a = e.target.closest("[data-act]"); if (a && ACTS[a.dataset.act]) { e.preventDefault(); ACTS[a.dataset.act](a); }
+  const a = e.target.closest("[data-act]"); if (a && ACTS[a.dataset.act]) { e.preventDefault(); ACTS[a.dataset.act](a, e); }
 });
 document.addEventListener("change", async e => {
   const t = e.target;
@@ -725,7 +749,6 @@ document.addEventListener("change", async e => {
   if (t.dataset.model !== undefined) { unapprove(); const s = P.shots[t.dataset.model]; s.modelIds = [...document.querySelectorAll(`[data-model="${t.dataset.model}"]:checked`)].map(x => x.value); save(); render(); return; }
   if (t.dataset.set) { S[t.dataset.set] = t.value.trim().replace(/\/$/, ""); saveSettings(); checkConn(); return; }
   if (t.dataset.fmode !== undefined) { shotFrameSet(+t.dataset.fmode, "mode", t.value); render(); return; }
-  if (t.id === "projSel") { P = projects.find(p => p.id === t.value); localStorage.setItem("zm-last", P.id); render(); }
 });
 document.addEventListener("input", e => {
   const t = e.target;
@@ -738,7 +761,8 @@ document.addEventListener("input", e => {
   if (t.dataset.fx !== undefined || t.dataset.fy !== undefined) { const i = +(t.dataset.fx ?? t.dataset.fy); shotFrameSet(i, t.dataset.fx !== undefined ? "ox" : "oy", +t.value);
     const cv = document.querySelector(`[data-fprev="${i}"]`); const [W, H] = FORMATS[window.editFmt]; drawPrev(cv, P.shots[i], W, H); }
 });
-$("#newProj").onclick = async () => { const n = prompt("Proje adı", "Yeni reklam"); if (!n) return; const p = newProject(n); await DB.put("projects", p.id, p); projects.unshift(p); P = p; localStorage.setItem("zm-last", p.id); step = "proj"; render(); };
+$("#newProj").onclick = () => { step = "home"; render(); setTimeout(() => $("#newName")?.focus(), 50); };
+$("#curProj").onclick = () => { step = "home"; render(); };
 
 async function checkConn() {
   const el = $("#connState");
@@ -748,6 +772,7 @@ async function checkConn() {
 
 /* sayfa yenilenince yarım kalan üretimleri takip etmeye devam et */
 function resumePending() {
+  if (!P) return;
   P.shots.forEach((s, i) => (s.takes || []).forEach(take => {
     if (!take.reqId || take.blob || take.status === "hata" || take._resuming) return; take._resuming = true;
     waitResult(take.reqId, st => { take.status = st; }).then(async j => { take.url = resultURL(j); take.blob = await fetchToBlob(take.url); take.status = "hazır"; if (!s.chosen) s.chosen = take.id; })
