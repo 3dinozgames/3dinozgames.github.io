@@ -68,14 +68,14 @@ People in the ad: ${P.useModels && P.models.length ? `yes — use the listed peo
 Claims the client already confirmed (use these if relevant): ${JSON.stringify(verifiedClaims())}
 Brand name if known: ${P.brand || "unknown — read it from the product photo/logo if visible, else leave empty"}
 Return ONLY JSON:
-{"brand":"brand name as printed on product or in brief, else empty","product_names":["TR short product name per product, in order"],"claims":["TR badge text, max 3 words each, max 3 items, ONLY features stated in the brief or printed on the product"],"setting":"EN one line","end_text":"TR short slogan for the end card (max 6 words)","shots":[{"title":"TR short title","dur":3.5,"move":"one of ${Object.keys(MOVE_EN).join("|")}","product":0,"people":[],"claim":"","frame_prompt":"EN","motion_prompt":"EN"}]}` });
+{"brand":"brand name as printed on product or in brief, else empty","product_names":["TR short product name per product, in order"],"claims":["TR badge text, max 3 words each, max 3 items, ONLY features stated in the brief or printed on the product"],"setting":"EN one line","end_text":"TR short slogan for the end card (max 6 words)","shots":[{"title":"TR short title","desc":"TR one sentence for the client describing what we see and what happens in the shot","dur":3.5,"move":"one of ${Object.keys(MOVE_EN).join("|")}","product":0,"people":[],"claim":"","frame_prompt":"EN","motion_prompt":"EN"}]}` });
   wlog("AI yönetmen planı yazıyor…");
   const plan = parseJSON(await claude(content, { system: DIRECTOR_RULES, maxTokens: 4000 }));
   P.setting = plan.setting || P.setting; if (!P.brand && plan.brand) P.brand = plan.brand; (plan.product_names || []).forEach((n, k) => { if (prods[k] && !prods[k].name && n) prods[k].name = n; }); P.aiClaims = (plan.claims || []).map(c => String(c).trim()).filter(Boolean).slice(0, 3); if (!P.endText && plan.end_text) P.endText = plan.end_text;
   const target = P.duration - 2; let sum = plan.shots.reduce((a, s) => a + (+s.dur || 3), 0);
   w.shots = plan.shots.map(s => ({ id: uid(), title: s.title, dur: +((+s.dur || 3) * target / sum).toFixed(1), move: MOVE_EN[s.move] ? s.move : "push",
     productId: (prods[s.product] || prods[0]).id, people: (s.people || []).filter(i => P.models[i]).map(i => P.models[i].id),
-    claim: verifiedClaims().includes((s.claim || "").trim()) ? s.claim.trim() : "", framePrompt: s.frame_prompt, motionPrompt: s.motion_prompt, frame: null, status: "bekliyor", tries: 0, note: "" }));
+    claim: verifiedClaims().includes((s.claim || "").trim()) ? s.claim.trim() : "", desc: s.desc || "", framePrompt: s.frame_prompt, motionPrompt: s.motion_prompt, frame: null, status: "bekliyor", tries: 0, note: "" }));
   w.stage = "board"; save(); wlog(`Plan hazır: ${w.shots.length} sahne`);
 }
 
@@ -251,33 +251,38 @@ function secBrief() { const w = W(); if (!P.products.length) { P.products.push({
       <button id="wzPlanBtn" data-act="wzPlan" class="big" ${missingList().length || wzBusy ? "disabled" : ""}>${w.shots.length ? "Yeniden planla" : "Reklamı oluştur"} →<small>önce storyboard gelir · ~1–2 dk</small></button></div>
   </div></section>`; }
 
-function progressHTML() { const w = W(); if (!w.running && !wzBusy) return ""; const n = w.shots.length, fr = w.shots.filter(s => s.frame).length, vd = w.shots.filter(s => s.video).length;
-  const steps = [["plan", "Plan", "~30 sn"], ["frames", `Kareler${n ? ` ${fr}/${n}` : ""}`, "~1–2 dk"], ["videos", `Videolar${n ? ` ${vd}/${n}` : ""}`, "~4–6 dk"], ["edit", "Montaj", "~1–2 dk"]];
-  const cur = steps.map(s => s[0]).indexOf(w.phase); const el = Math.round((Date.now() - (w.startedAt || Date.now())) / 1000);
-  return `<div class="card progcard"><div class="prog">${steps.map(([k, t, d], i) => `<div class="pst ${i < cur ? "done" : i === cur ? "now" : ""}"><b>${i < cur ? "✓" : i + 1}</b><div>${t}<div class="small muted">${d}</div></div></div>`).join("")}</div>
-    <div class="small muted" style="margin-top:10px">${Math.floor(el / 60)} dk ${el % 60} sn · Sekmeyi açık bırakın; bitince sesli ve bildirimle haber verilir.</div></div>`; }
+function progressHTML() { const w = W(); if (!w.running && !wzBusy) return ""; const n = w.shots.length || 1, fr = w.shots.filter(s => s.frame).length, vd = w.shots.filter(s => s.video).length;
+  const phases = [["plan", "Plan", 10], ["frames", "Kareler", 30], ["videos", "Videolar", 45], ["edit", "Montaj", 15]];
+  const cur = Math.max(0, phases.map(p => p[0]).indexOf(w.phase)); const inner = { plan: 0.5, frames: fr / n, videos: vd / n, edit: 0.5 }[phases[cur][0]] || 0;
+  const pct = Math.min(99, Math.round(phases.slice(0, cur).reduce((a, p) => a + p[2], 0) + phases[cur][2] * inner));
+  const label = { plan: "Yönetmen planı yazıyor", frames: `Kareler çiziliyor · ${fr}/${w.shots.length}`, videos: `Videolar üretiliyor · ${vd}/${w.shots.length}`, edit: "Montaj yapılıyor" }[phases[cur][0]];
+  const el = Math.round((Date.now() - (w.startedAt || Date.now())) / 1000);
+  return `<div class="progcard"><div class="pg-top"><span class="pg-dot"></span><b>${label}</b><span class="pg-pct">%${pct}</span><div class="grow"></div><span class="pg-time" title="Sekmeyi açık bırakın; bitince sesli ve bildirimle haber verilir.">${Math.floor(el / 60)}:${String(el % 60).padStart(2, "0")} · bitince haber verilir</span></div>
+    <div class="pg-bar"><i style="width:${pct}%"></i></div>
+    <div class="pg-steps">${phases.map(([k, t], i) => `<span class="${i < cur ? "done" : i === cur ? "now" : ""}">${i < cur ? "✓" : "●"} ${t}</span>`).join("")}</div></div>`; }
+/* yükleniyor animasyonu: beyaz kalemle çizilen yeşil çöp adam */
+const STICK = "M62,26 A12,12 0 1,1 38,26 A12,12 0 1,1 62,26 M50,38 L50,74 M50,50 L33,64 M50,50 L67,36 M50,74 L37,102 M50,74 L63,102";
+const drawLoader = (txt = "") => `<div class="drawload"><div class="dl-box"><svg viewBox="0 0 100 112" width="100" height="112" aria-hidden="true"><path class="dl-fig" d="${STICK}"/></svg><span class="dl-pen" style="offset-path:path('${STICK}')"><svg viewBox="0 0 10 28" aria-hidden="true"><path d="M5 28 L1.5 20 L1.5 3 Q1.5 0 5 0 Q8.5 0 8.5 3 L8.5 20 Z" fill="#fff"/><path d="M5 28 L3.3 24 L6.7 24 Z" fill="#D1FE17"/></svg></span></div>${txt ? `<div class="dl-txt">${txt}</div>` : ""}</div>`;
 const logDetails = () => `<details class="wzdet" ${step === "w2" || step === "w1" ? "open" : ""}><summary>Ayrıntılar</summary><div class="wzlog" id="wzlog">${logHTML()}</div></details>`;
 setInterval(() => { const c = document.querySelector(".progcard"); if (c && P && (wzBusy || W().running)) c.outerHTML = progressHTML(); }, 3000);
 
 let hfWz = null;
 function secBoard() { const w = W(); if (!w.shots.length && !(wzBusy && w.phase === "plan") && !w.log[0]?.msg.startsWith("Hata")) return "";
   const head = `<section id="sec-w2" class="stsec"><h2 class="sech">Storyboard</h2>`;
-  if (!w.shots.length) return head + progressHTML() + (wzBusy ? "" : `<div class="card"><div style="color:var(--bad);margin-bottom:8px">${esc(w.log[0].msg)}</div><button class="sm" data-act="wzReplan">Tekrar dene</button></div>`) + logDetails() + `</section>`;
+  if (!w.shots.length) return head + progressHTML() + (wzBusy ? `<div class="card planload">${drawLoader("Yönetmen sahneleri planlıyor…")}</div>` : `<div class="card"><div style="color:var(--bad);margin-bottom:8px">${esc(w.log[0].msg)}</div><button class="sm" data-act="wzReplan">Tekrar dene</button></div>`) + logDetails() + `</section>`;
   const ready = w.shots.every(s => s.frame) && !wzBusy; const e = est(); const weak = w.shots.filter(s => s.frame && s.frameScore != null && s.frameScore < 7).length; const videoPhase = w.stage === "video" || w.final;
-  return head + (w.phase === "frames" || w.phase === "plan" ? progressHTML() : "") + `<p class="sub">Beğenmediğiniz sahneyi yeniden üretin ya da bir cümleyle değiştirin. Rozet yazılarını kartın altından düzeltebilirsiniz.</p>
+  return head + (w.phase === "frames" || w.phase === "plan" ? progressHTML() : "") + `<div class="row sbhead"><p class="sub sbsub" style="margin:0">Beğenmediğiniz sahneyi yeniden üretin ya da bir cümleyle değiştirin. Büyütmek için kareye tıklayın.</p><div class="grow"></div>${w.shots.some(x => x.frame) ? `<button class="sm ghost" data-act="sbPrint">Çıktı al</button>` : ""}</div>
   <div class="sbgrid">${w.shots.map((s, i) => `<div class="card sbcard ${s.frameScore != null && s.frameScore < 7 ? "weak" : ""}">
-    <div class="sbimg" ${hfWz === i ? `data-wzdrop="${i}"` : ""}>${hfWz === i ? `<div class="hfmini">🍌 Higgsfield'da üretilen görseli<br><b>buraya sürükleyin</b><br>veya Cmd+V ile yapıştırın<br><label class="btn sm" style="margin-top:10px">Dosya seç<input type="file" hidden accept="image/*" data-file="wzFrame" data-i="${i}"></label><br><button class="sm ghost" data-act="wzHFclose" style="margin-top:8px">Vazgeç</button></div>`
-      : s.frame ? `<img data-blob="${s.frame}">` : `<div class="muted small" style="padding:20px;text-align:center">${esc(s.status)}${wzBusy ? " …" : ""}</div>`}</div>
+    <div class="sbimg" ${hfWz === i ? `data-wzdrop="${i}"` : ""}>${s.frame && hfWz !== i ? `<div class="sbacts"><button class="sbico" data-act="wzRegen" data-i="${i}" title="Yeniden üret" aria-label="Yeniden üret" ${wzBusy ? "disabled" : ""}>↻</button><label class="sbico" title="Kendi karemi yükle" aria-label="Kendi karemi yükle">⤒<input type="file" hidden accept="image/*" data-file="wzFrame" data-i="${i}"></label>${s.frameScore != null && s.frameScore < 7 ? `<button class="sbico hf" data-act="wzHF" data-i="${i}" title="Higgsfield'da Nano Banana Pro ile daha net üret" aria-label="Higgsfield'da daha net üret" ${wzBusy ? "disabled" : ""}>🍌</button>` : ""}</div>` : ""}${hfWz === i ? `<div class="hfmini">🍌 Higgsfield'da üretilen görseli<br><b>buraya sürükleyin</b><br>veya Cmd+V ile yapıştırın<br><label class="btn sm" style="margin-top:10px">Dosya seç<input type="file" hidden accept="image/*" data-file="wzFrame" data-i="${i}"></label><br><button class="sm ghost" data-act="wzHFclose" style="margin-top:8px">Vazgeç</button></div>`
+      : s.frame ? `<img data-blob="${s.frame}" data-act="sbView" data-i="${i}" class="zoomable" title="Büyüt">` : wzBusy ? drawLoader(esc(s.status || "çiziliyor")) : `<div class="muted small" style="padding:20px;text-align:center">${esc(s.status)}</div>`}</div>
     ${s.prevFrame && s.frame ? `<div class="row small prevrow"><img data-blob="${s.prevFrame}" class="prevthumb"><span class="muted">Önceki kare</span><div class="grow"></div><button class="sm ghost" data-act="wzUndo" data-i="${i}">Öncekine dön</button></div>` : ""}
     <div class="row" style="flex-wrap:nowrap;margin-top:8px"><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div><span class="tag">${s.dur} sn</span></div>
-    <div class="row" style="gap:4px">${scoreTag(s)}<span class="small muted">${MOVES[s.move] || ""}</span></div>
+    <div class="row" style="gap:4px">${scoreTag(s)}<span class="small muted">${MOVES[s.move] || ""}</span></div>${s.desc ? `<div class="sbdesc">${esc(s.desc)}</div>` : ""}
     ${s.frameIssues ? `<div class="small" style="color:#ffb38a;margin-top:4px">Neden: ${esc(s.frameIssues)}</div>` : ""}${s.error ? `<div class="small" style="color:var(--bad)">${esc(s.error)}</div>` : ""}
     <div class="row small" style="flex-wrap:nowrap;margin-top:8px"><span class="muted" style="white-space:nowrap">Rozet:</span><input type="text" class="badgein" data-bind="wz.shots.${i}.claim" value="${esc(s.claim || "")}" placeholder="yok"></div>
     <div class="row" style="margin-top:6px;flex-wrap:nowrap"><input type="text" placeholder="Değiştir: ör. daha yakın çek" data-wznote="${i}" value="${esc(s.note || "")}"><button class="sm" data-act="wzRevise" data-i="${i}" ${wzBusy ? "disabled" : ""}>Değiştir</button></div>
-    <div class="row" style="margin-top:6px"><button class="sm ghost" data-act="wzRegen" data-i="${i}" ${wzBusy ? "disabled" : ""}>↻ Yeniden üret</button><label class="btn sm ghostbtn">Kendi karem<input type="file" hidden accept="image/*" data-file="wzFrame" data-i="${i}"></label></div>
-    ${s.frameScore != null && s.frameScore < 7 && hfWz !== i ? `<button class="sm hfbtn" data-act="wzHF" data-i="${i}" ${wzBusy ? "disabled" : ""}>🍌 Higgsfield'da daha net üret<small>Nano Banana Pro · logo ve yazılar daha net</small></button>` : ""}
   </div>`).join("")}</div>
-  ${videoPhase ? "" : `<div class="card row gobar"><div>${weak ? `<div style="color:#ffb38a;font-weight:600">${weak} kare zayıf görünüyor — onaylamadan önce bakın.</div>` : `<div class="okline">Kareler onaya hazır</div>`}<div class="small muted">Onaylayınca videolar üretilir, kontrol edilir ve montajlanır.</div></div><div class="grow"></div>
+  ${videoPhase ? "" : `<div class="card row gobar"><div>${!ready ? `<div style="color:var(--mut);font-weight:600">Kareler hazırlanıyor… bitince onaylayabilirsiniz.</div>` : weak ? `<div style="color:#ffb38a;font-weight:600">${weak} kare zayıf görünüyor — onaylamadan önce bakın.</div>` : `<div class="okline">Kareler onaya hazır</div>`}<div class="small muted">Onaylayınca videolar üretilir, kontrol edilir ve montajlanır.</div></div><div class="grow"></div>
     <button data-act="wzGo" ${ready ? "" : "disabled"} class="big">Onayla ve videoyu üret<small>tahmini $${e.video.toFixed(2)} · ~${e.min} dk</small></button></div>`}
   ${logDetails()}</section>`; }
 
@@ -708,3 +713,37 @@ afterRender.s_logo = () => { if (document.getElementById("logoPrev")) drawLogoPr
 /* platform logoları: platform-icons/<platform>.svg varsa beyaz olarak gösterilir (CSS maske) */
 const PLAT_ICONS = {};
 ["instagram", "tiktok", "youtube", "linkedin", "facebook", "x"].forEach(k => fetch(`platform-icons/${k}.png`, { method: "HEAD" }).then(r => { if (r.ok) { PLAT_ICONS[k] = 1; if (step === "w1") render(); } }).catch(() => {}));
+
+/* ---------- storyboard: büyük görüntüleme (lightbox) ---------- */
+let lbIdx = null;
+async function lbOpen(i) { const all = W().shots; if (!all[i]?.frame) return; lbIdx = i;
+  let ov = document.getElementById("lightbox"); if (!ov) { ov = document.createElement("div"); ov.id = "lightbox"; document.body.appendChild(ov); }
+  const s = all[i]; const url = await blobURL(s.frame); const idxs = all.map((x, k) => x.frame ? k : -1).filter(k => k >= 0); const pos = idxs.indexOf(i);
+  ov.innerHTML = `<div class="lb-top"><span class="lb-count">${pos + 1} / ${idxs.length}</span><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div><button class="sm ghost" data-lb="print">Çıktı al</button><button class="sm ghost lb-x" data-lb="close" aria-label="Kapat">✕</button></div>
+    <div class="lb-main"><button class="lb-nav" data-lb="prev" aria-label="Önceki" ${pos <= 0 ? "disabled" : ""}>‹</button><img src="${url}" alt="${esc(s.title)}"><button class="lb-nav" data-lb="next" aria-label="Sonraki" ${pos >= idxs.length - 1 ? "disabled" : ""}>›</button></div>
+    <div class="lb-cap"><span class="tag">${s.dur} sn</span><span>${MOVES[s.move] || ""}</span>${s.claim ? `<span class="tag ok">${esc(s.claim)}</span>` : ""}${s.desc ? `<span class="lb-desc">${esc(s.desc)}</span>` : ""}</div>
+    <div class="lb-strip">${(await Promise.all(idxs.map(async k => `<img data-lb="go" data-k="${k}" class="${k === i ? "on" : ""}" src="${await blobURL(all[k].frame)}">`))).join("")}</div>`;
+  ov.classList.add("on"); }
+function lbStep(d) { const all = W().shots; const idxs = all.map((x, k) => x.frame ? k : -1).filter(k => k >= 0); const pos = idxs.indexOf(lbIdx); const n = idxs[pos + d]; if (n != null) lbOpen(n); }
+function lbClose() { const ov = document.getElementById("lightbox"); if (ov) ov.classList.remove("on"); lbIdx = null; }
+document.addEventListener("click", e => { const ov = document.getElementById("lightbox"); if (!ov || !ov.classList.contains("on")) return; const t = e.target.closest("[data-lb]");
+  if (!t) { if (e.target === ov || e.target.classList.contains("lb-main")) lbClose(); return; }
+  const a = t.dataset.lb; if (a === "close") lbClose(); else if (a === "prev") lbStep(-1); else if (a === "next") lbStep(1); else if (a === "go") lbOpen(+t.dataset.k); else if (a === "print") { lbClose(); printBoard(); } });
+document.addEventListener("keydown", e => { if (lbIdx == null) return; if (e.key === "Escape") lbClose(); else if (e.key === "ArrowRight") lbStep(1); else if (e.key === "ArrowLeft") lbStep(-1); });
+let lbTouch = null; document.addEventListener("touchstart", e => { if (lbIdx != null) lbTouch = e.touches[0].clientX; }, { passive: true });
+document.addEventListener("touchend", e => { if (lbIdx == null || lbTouch == null) return; const dx = e.changedTouches[0].clientX - lbTouch; if (Math.abs(dx) > 50) lbStep(dx < 0 ? 1 : -1); lbTouch = null; });
+
+/* ---------- storyboard çıktısı: sayfa başına en çok 10 kare (5 + 5), açıklamalı ---------- */
+async function printBoard() { const w = W(); const shots = w.shots.map((s, i) => ({ ...s, n: i + 1 })).filter(s => s.frame); if (!shots.length) return;
+  const urls = await Promise.all(shots.map(s => blobURL(s.frame))); const ar = (P.format || "9:16").replace(":", " / ");
+  const pages = []; for (let k = 0; k < shots.length; k += 10) pages.push(shots.slice(k, k + 10).map((s, j) => [s, urls[k + j]]));
+  const total = shots.reduce((a, s) => a + (+s.dur || 0), 0).toFixed(1); const date = new Date().toLocaleDateString("tr", { day: "numeric", month: "long", year: "numeric" });
+  let el = document.getElementById("printSheet"); if (!el) { el = document.createElement("div"); el.id = "printSheet"; document.body.appendChild(el); }
+  el.innerHTML = pages.map((pg, pi) => `<section class="ps-page"><header class="ps-head"><img src="logo-trim.png" class="ps-logo" alt=""><div><div class="ps-title">${esc(P.name || "Storyboard")}</div><div class="ps-meta">${esc([P.brand, P.platform ? PLATFORMS[P.platform]?.name : "", P.format, `${P.duration} sn`].filter(Boolean).join(" · "))} · ${shots.length} sahne (${total} sn) · ${date}</div></div><div class="ps-page-n">Sayfa ${pi + 1} / ${pages.length}</div></header>
+    <div class="ps-grid">${pg.map(([s, u]) => `<figure class="ps-cell"><div class="ps-img" style="aspect-ratio:${ar}"><img src="${u}" alt=""></div><figcaption><div class="ps-row"><span class="ps-n">${String(s.n).padStart(2, "0")}</span><b>${esc(s.title)}</b></div>
+      <div class="ps-info">${s.dur} sn · ${esc(MOVES[s.move] || "")}</div>${s.claim ? `<div class="ps-claim">Rozet: ${esc(s.claim)}</div>` : ""}${s.desc ? `<p>${esc(s.desc)}</p>` : ""}</figcaption></figure>`).join("")}</div>
+    ${pi === 0 && (W().brief || "").trim() ? `<footer class="ps-foot"><b>Tarif:</b> ${esc(W().brief.trim().slice(0, 400))}</footer>` : ""}</section>`).join("");
+  await Promise.all([...el.querySelectorAll("img")].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
+  document.body.classList.add("printing"); const done = () => { document.body.classList.remove("printing"); window.removeEventListener("afterprint", done); }; window.addEventListener("afterprint", done);
+  setTimeout(() => window.print(), 50); }
+Object.assign(ACTS, { sbView: el => lbOpen(+el.dataset.i), sbPrint: () => printBoard() });
