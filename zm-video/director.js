@@ -275,15 +275,34 @@ function progressHTML() { const w = W(); if (!w.running && !wzBusy) return ""; c
     <div class="pg-bar"><i style="width:${pct}%"></i></div>
     <div class="pg-steps">${phases.map(([k, t], i) => `<span class="${i < cur ? "done" : i === cur ? "now" : ""}">${i < cur ? "✓" : "●"} ${t}</span>`).join("")}</div></div>`; }
 /* yükleniyor animasyonu: beyaz kalemle çizilen yeşil çöp adam */
-const STICK = "M62,26 A12,12 0 1,1 38,26 A12,12 0 1,1 62,26 M50,38 L50,74 M50,50 L33,64 M50,50 L67,36 M50,74 L37,102 M50,74 L63,102";
-/* Chrome kesik çizgi desenini her alt yolda yeniden başlattığı için her parça ayrı yol; kalemle senkron çizilir */
-const STICK_SEGS = ["M62,26 A12,12 0 1,1 38,26 A12,12 0 1,1 62,26", "M50,38 L50,74", "M50,50 L33,64", "M50,50 L67,36", "M50,74 L37,102", "M50,74 L63,102"];
-const STICK_LEN = [75.4, 36, 22.02, 22.02, 30.87, 30.87];
-(function () { const tot = STICK_LEN.reduce((a, b) => a + b, 0), draw = 82; let acc = 0, css = "";
-  STICK_LEN.forEach((L, k) => { const a = (acc / tot * draw).toFixed(2), b = ((acc + L) / tot * draw).toFixed(2); acc += L;
-    css += `.dl-s${k}{stroke-dasharray:${L + 1} ${L + 1};stroke-dashoffset:${L + 1};animation:dls${k} 7s linear infinite}@keyframes dls${k}{0%,${a}%{stroke-dashoffset:${L + 1};opacity:1}${b}%{stroke-dashoffset:0;opacity:1}93%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}`; });
-  const st = document.createElement("style"); st.textContent = `.dl-seg{fill:none;stroke:var(--or);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}` + css; document.head.appendChild(st); })();
-const drawLoader = (txt = "") => `<div class="drawload"><div class="dl-box"><svg viewBox="0 0 100 112" width="100" height="112" aria-hidden="true">${STICK_SEGS.map((d, k) => `<path class="dl-seg dl-s${k}" d="${d}"/>`).join("")}</svg><span class="dl-pen" style="offset-path:path('${STICK}')"><svg viewBox="0 0 10 28" aria-hidden="true"><path d="M5 28 L1.5 20 L1.5 3 Q1.5 0 5 0 Q8.5 0 8.5 3 L8.5 20 Z" fill="#fff"/><path d="M5 28 L3.3 24 L6.7 24 Z" fill="#D1FE17"/></svg></span></div>${txt ? `<div class="dl-txt">${txt}</div>` : ""}</div>`;
+/* çizim yükleyicisi: kalem sırayla çöp adam → uçak → araba → kaykay → gemi çizer, her çizim silinir;
+   yan yana yükleyiciler farklı çizimden ve farklı anda başlar */
+const DRAWINGS = [
+  ["M61,24 A11,11 0 1,1 39,24 A11,11 0 1,1 61,24", "M50,35 L50,72", "M50,41 L37,63", "M50,41 L63,63", "M50,72 L39,100", "M50,72 L61,100"],
+  ["M12,58 Q50,50 86,53 Q95,56 86,60 Q50,64 12,62 Z", "M15,59 L9,42 L18,42 L27,57", "M46,59 L32,82 L42,82 L60,60", "M64,55 L82,55"],
+  ["M10,74 L10,62 Q12,56 22,55 L33,43 Q37,39 45,39 L64,39 Q71,39 75,45 L83,55 Q91,57 91,64 L91,74 Z", "M38,55 L45,45 L60,45 L66,55 Z", "M20,76 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0", "M64,76 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0"],
+  ["M10,60 Q12,68 22,68 L78,68 Q88,68 90,60", "M30,68 L30,74", "M70,68 L70,74", "M25,79 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0", "M65,79 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"],
+  ["M10,64 L90,64 L80,82 L22,82 Z", "M30,64 L30,50 L62,50 L62,64", "M44,50 L44,38 L54,38 L54,50", "M8,92 Q18,86 28,92 Q38,98 48,92 Q58,86 68,92 Q78,98 90,92"],
+];
+const DL = { draw: 4.6, hold: 0.9, erase: 0.8 }; DL.cycle = DL.draw + DL.hold + DL.erase;
+const DRAW_LEN = (() => { const ns = "http://www.w3.org/2000/svg"; const sv = document.createElementNS(ns, "svg"); sv.style.cssText = "position:absolute;width:0;height:0;visibility:hidden"; document.documentElement.appendChild(sv);
+  const out = DRAWINGS.map(d => d.map(p => { const el = document.createElementNS(ns, "path"); el.setAttribute("d", p); sv.appendChild(el); return el.getTotalLength(); })); sv.remove(); return out; })();
+(function () { const st = document.createElement("style"); st.textContent = `.dl-seg{fill:none;stroke:var(--or);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}.drawload .dl-pen{animation:none!important;offset-path:none!important;left:0;top:0;will-change:transform}`; document.head.appendChild(st);
+  function tick(now) { const els = document.querySelectorAll(".drawload"); const t0 = now / 1000;
+    els.forEach((el, i) => { const T = t0 + i * 2.3; const n = Math.floor(T / DL.cycle); const di = (n + i * 2) % DRAWINGS.length; const local = T - n * DL.cycle;
+      const g = el.querySelector(".dl-g"), pen = el.querySelector(".dl-pen"); if (!g || !pen) return;
+      if (g.dataset.k !== String(di)) { g.dataset.k = di; g.innerHTML = DRAWINGS[di].map((d, k) => `<path class="dl-seg" d="${d}" stroke-dasharray="${DRAW_LEN[di][k] + 1} ${DRAW_LEN[di][k] + 1}" stroke-dashoffset="${DRAW_LEN[di][k] + 1}" style="visibility:hidden"/>`).join(""); }
+      const paths = g.children, lens = DRAW_LEN[di], total = lens.reduce((a, b) => a + b, 0);
+      let L = Math.min(1, local / DL.draw) * total; let pt = null;
+      for (let k = 0; k < paths.length; k++) { const len = lens[k]; const d = Math.max(0, Math.min(len, L)); paths[k].setAttribute("stroke-dashoffset", (len + 1 - d).toFixed(2)); paths[k].style.visibility = d > 0.3 ? "visible" : "hidden";
+        if (!pt && L <= len) pt = paths[k].getPointAtLength(Math.max(0, d)); L -= len; }
+      if (!pt) pt = paths[paths.length - 1].getPointAtLength(lens[lens.length - 1]);
+      const erase = local > DL.draw + DL.hold ? (local - DL.draw - DL.hold) / DL.erase : 0;
+      g.style.opacity = (1 - erase).toFixed(3);
+      pen.style.transform = `translate(${pt.x.toFixed(1)}px,${pt.y.toFixed(1)}px)`; pen.style.opacity = local < DL.draw ? 1 : Math.max(0, 1 - (local - DL.draw) / 0.4); });
+    requestAnimationFrame(tick); }
+  requestAnimationFrame(tick); })();
+const drawLoader = (txt = "") => `<div class="drawload"><div class="dl-box"><svg viewBox="0 0 100 112" width="100" height="112" aria-hidden="true"><g class="dl-g"></g></svg><span class="dl-pen"><svg viewBox="0 0 10 28" aria-hidden="true"><path d="M5 28 L1.5 20 L1.5 3 Q1.5 0 5 0 Q8.5 0 8.5 3 L8.5 20 Z" fill="#fff"/><path d="M5 28 L3.3 24 L6.7 24 Z" fill="#D1FE17"/></svg></span></div>${txt ? `<div class="dl-txt">${txt}</div>` : ""}</div>`;
 const logDetails = () => `<details class="wzdet" ${step === "w2" || step === "w1" ? "open" : ""}><summary>Ayrıntılar</summary><div class="wzlog" id="wzlog">${logHTML()}</div></details>`;
 setInterval(() => { const c = document.querySelector(".progcard"); if (c && P && (wzBusy || W().running)) c.outerHTML = progressHTML(); }, 3000);
 
