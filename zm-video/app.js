@@ -28,7 +28,7 @@ const DB = (() => {
 })();
 const urlCache = new Map();
 async function putBlob(blob) { const id = "b_" + uid(); await DB.put("blobs", id, blob); return id; }
-async function getBlob(id) { return id ? DB.get("blobs", id) : null; }
+async function getBlob(id) { if (!id) return null; return (await DB.get("blobs", id)) || (await Cloud.getBlob(id)); }
 async function blobURL(id) { if (!id) return ""; if (urlCache.has(id)) return urlCache.get(id); const b = await getBlob(id); if (!b) return ""; const u = URL.createObjectURL(b); urlCache.set(id, u); return u; }
 /* <img data-blob="id"> öğelerini doldurur */
 async function hydrate(root = document) { for (const el of root.querySelectorAll("[data-blob]")) { const id = el.dataset.blob; if (!id) continue; const u = await blobURL(id); if (u && el.getAttribute("src") !== u) el.src = u; }
@@ -68,7 +68,7 @@ const modelState = {};
 async function probeModels() {
   for (const [id, m] of Object.entries(MODELS.image)) {
     if (!m.probe || modelState[id]) continue; modelState[id] = "checking";
-    try { const r = await fetch(S.proxy + "/api" + m.probe, { method: "POST", headers: { "x-app-token": S.token, "content-type": "application/json" }, body: '{"prompt":0}' }); const t = await r.text();
+    try { const r = await fetch(S.proxy + "/api" + m.probe, { method: "POST", headers: { ...AH(), "content-type": "application/json" }, body: '{"prompt":0}' }); const t = await r.text();
       modelState[id] = /model_disabled|model_not_found|model_blocked/.test(t) ? "off" : "on"; } catch { modelState[id] = null; }
   }
   if (step === "proj") render();
@@ -113,14 +113,14 @@ const MOVE_EN = {
 };
 function newProject(name = "Yeni proje") {
   return {
-    id: "p_" + uid(), name, created: Date.now(), format: "9:16", duration: 15, setting: "", style: "photoreal cinematic commercial, natural light",
+    id: "p_" + uid(), owner: Cloud.uid() || undefined, name, created: Date.now(), format: "9:16", duration: 15, setting: "", style: "photoreal cinematic commercial, natural light",
     brand: "", imageModel: "auto", videoModel: "seedance_2_5", useModels: false, editStyle: "campaign", badgeColor: "#1f5a3d", boardApproved: false, logo: null, legal: "", endText: "", music: null, uploaded: {},
     products: [], models: [], outfits: [], refs: [], shots: [], costs: [], exports: [],
   };
 }
 let P = null, projects = [];
 let saveT;
-function save() { if (!P) return; P.updated = Date.now(); clearTimeout(saveT); const p = P; saveT = setTimeout(() => DB.put("projects", p.id, p), 300); }
+function save() { if (!P) return; P.updated = Date.now(); clearTimeout(saveT); const p = P; saveT = setTimeout(() => { DB.put("projects", p.id, p); Cloud.queue(p); }, 300); }
 /* ---------- Demo proje: paneli anlatmak ve denemek için her zaman listede ---------- */
 /* demo/demo.json: gerçek girdilerle baştan sona üretilmiş örnek projenin dosyaları */
 async function fetchBlobSafe(u) { if (!u) return null; try { const r = await fetch(u); if (!r.ok) return null; return await putBlob(await r.blob()); } catch { return null; } }
@@ -153,7 +153,7 @@ async function ensureDemo() {
 }
 async function loadProjects() {
   const keys = await DB.keys("projects");
-  projects = (await Promise.all(keys.map(k => DB.get("projects", k)))).filter(Boolean).sort((a, b) => (b.isDemo - a.isDemo) || (b.updated || b.created) - (a.updated || a.created));
+  projects = (await Promise.all(keys.map(k => DB.get("projects", k)))).filter(Boolean).filter(p => Cloud.mine(p)).sort((a, b) => (b.isDemo - a.isDemo) || (b.updated || b.created) - (a.updated || a.created));
   const last = localStorage.getItem("zm-last");
   P = projects.find(p => p.id === last) || projects[0] || null;
   for (const p of projects) { if (!MODELS.image[p.imageModel] || p.imageModel === "nano_banana_pro") p.imageModel = "auto"; if (!MODELS.video[p.videoModel]) p.videoModel = "seedance_2_5"; p.boardApproved ??= false; p.useModels ??= p.models.length > 0; }
@@ -163,8 +163,8 @@ const byId = (arr, id) => arr.find(x => x.id === id);
 
 /* ---------- API (proxy) ---------- */
 async function api(path, { method = "GET", body } = {}) {
-  if (!S.proxy || !S.token) throw new Error("Önce Bağlantı adımında proxy adresi ve uygulama anahtarını girin.");
-  const r = await fetch(S.proxy + "/api" + path, { method, headers: { "x-app-token": S.token, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (!S.proxy || !AUTH()) throw new Error("Önce Bağlantı adımında proxy adresi ve uygulama anahtarını girin.");
+  const r = await fetch(S.proxy + "/api" + path, { method, headers: { ...AH(), ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = { raw: t }; }
   if (!r.ok) { const d = j?.detail || j?.error || t; throw new Error(r.status === 401 ? "Erişim anahtarı yanlış." : `Higgsfield: ${typeof d === "string" ? d : JSON.stringify(d)}`.slice(0, 300)); }
   return j;
@@ -173,7 +173,7 @@ async function uploadBlob(id) {
   if (!id) return null;
   if (P.uploaded[id]) return P.uploaded[id];
   const b = await getBlob(id);
-  const r = await fetch(S.proxy + "/upload", { method: "POST", headers: { "x-app-token": S.token, "x-content-type": b.type || "application/octet-stream" }, body: b });
+  const r = await fetch(S.proxy + "/upload", { method: "POST", headers: { ...AH(), "x-content-type": b.type || "application/octet-stream" }, body: b });
   const j = await r.json(); if (!r.ok || !j.public_url) throw new Error("Yükleme hatası: " + JSON.stringify(j).slice(0, 200));
   P.uploaded[id] = j.public_url; save(); return j.public_url;
 }
@@ -700,7 +700,7 @@ function unapprove() { if (P.boardApproved) { P.boardApproved = false; toast("St
 
 /* çerçeve önizlemesi */
 const afterRender = {
-  proj: () => { drawLogoPrev(); if (S.token && Object.values(MODELS.image).some((m, i) => m.probe && !modelState[Object.keys(MODELS.image)[i]])) probeModels(); },
+  proj: () => { drawLogoPrev(); if (AUTH() && Object.values(MODELS.image).some((m, i) => m.probe && !modelState[Object.keys(MODELS.image)[i]])) probeModels(); },
   edit: async () => {
     const fmt = window.editFmt; const [W, H] = FORMATS[fmt];
     for (const cv of document.querySelectorAll("[data-fprev]")) {
@@ -823,19 +823,19 @@ function shotFromRef(r, s) { return { id: uid(), productId: "", modelIds: [], mo
 const ACTS = {
   ping: async () => { const out = $("#pingRes"); out.textContent = "deneniyor…";
     try { const r = await fetch(S.proxy + "/ping"); const j = await r.json(); if (!j.key) { out.textContent = "Proxy çalışıyor ama Higgsfield anahtarları girilmemiş."; return; }
-      const t = await fetch(S.proxy + "/api/requests/test/status", { headers: { "x-app-token": S.token } });
+      const t = await fetch(S.proxy + "/api/requests/test/status", { headers: AH() });
       out.textContent = t.status === 401 ? "Uygulama anahtarı yanlış." : "Bağlantı tamam ✓"; checkConn(); } catch (e) { out.textContent = "Ulaşılamadı: " + e.message; } },
   fmt: el => { P.format = el.dataset.f; const it = P.platform && PLATFORMS[P.platform].items.find(x => x[0] === P.placement); if (it && it[2] !== P.format) P.placement = null; save(); render(); },
   platform: el => { P.platform = P.platform === el.dataset.v ? null : el.dataset.v; P.placement = null; const its = P.platform && PLATFORMS[P.platform].items; if (its?.length === 1) { P.placement = its[0][0]; P.format = its[0][2]; P.duration = its[0][3]; } save(); render(); },
   placement: el => { const it = PLATFORMS[P.platform].items.find(x => x[0] === el.dataset.v); P.placement = it[0]; P.format = it[2]; P.duration = it[3]; save(); render(); },
-  createProj: async () => { const n = ($("#newName").value || "").trim() || "Yeni reklam"; const p = newProject(n); p.updated = Date.now(); await DB.put("projects", p.id, p); projects.unshift(p); P = p; localStorage.setItem("zm-last", p.id); step = "w1"; render(); },
+  createProj: async () => { const n = ($("#newName").value || "").trim() || "Yeni reklam"; const p = newProject(n); p.updated = Date.now(); await DB.put("projects", p.id, p); Cloud.queue(p); projects.unshift(p); P = p; localStorage.setItem("zm-last", p.id); step = "w1"; render(); },
   openProj: (el, e) => { if (e?.target.closest("button") && e.target.closest("button") !== el) return; P = projects.find(p => p.id === el.dataset.id); localStorage.setItem("zm-last", P.id); step = P.isDemo ? "w3" : "w1"; resumePending(); render(); },
   resetDemo: async el => { if (!confirm("Demo proje ilk haline dönsün mü? Demoda yaptığınız değişiklikler silinir.")) return; const old = projects.find(p => p.id === el.dataset.id);
     const p = await buildDemo(old.id); projects = projects.map(x => x.id === p.id ? p : x); if (P?.id === p.id) P = p; toast("Demo sıfırlandı"); render(); },
-  dupProjId: async el => { const src = projects.find(p => p.id === el.dataset.id); const c = structuredClone(src); c.id = "p_" + uid(); c.name = c.name.replace(/^DEMO · /, "") + " (kopya)"; c.isDemo = false; c.created = c.updated = Date.now(); await DB.put("projects", c.id, c); projects.unshift(c); render(); },
-  delProjId: async el => { const p = projects.find(x => x.id === el.dataset.id); if (!confirm(`"${p.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", p.id); projects = projects.filter(x => x !== p); if (P?.id === p.id) P = projects[0] || null; render(); },
-  dupProj: async () => { const c = structuredClone(P); c.id = "p_" + uid(); c.name = c.name.replace(/^DEMO · /, "") + " (kopya)"; c.isDemo = false; c.created = Date.now(); await DB.put("projects", c.id, c); projects.unshift(c); P = c; localStorage.setItem("zm-last", c.id); render(); },
-  delProj: async () => { if (P.isDemo) { toast("Demo proje silinemez; Projelerim sayfasından sıfırlayabilirsiniz."); return; } if (!confirm(`"${P.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", P.id); projects = projects.filter(x => x.id !== P.id); P = projects[0] || null; step = "home"; render(); },
+  dupProjId: async el => { const src = projects.find(p => p.id === el.dataset.id); const c = structuredClone(src); c.id = "p_" + uid(); c.name = c.name.replace(/^DEMO · /, "") + " (kopya)"; c.isDemo = false; c.created = c.updated = Date.now(); c.owner = Cloud.uid() || undefined; await DB.put("projects", c.id, c); Cloud.queue(c); projects.unshift(c); render(); },
+  delProjId: async el => { const p = projects.find(x => x.id === el.dataset.id); if (!confirm(`"${p.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", p.id); Cloud.remove(p.id); projects = projects.filter(x => x !== p); if (P?.id === p.id) P = projects[0] || null; render(); },
+  dupProj: async () => { const c = structuredClone(P); c.id = "p_" + uid(); c.name = c.name.replace(/^DEMO · /, "") + " (kopya)"; c.isDemo = false; c.created = Date.now(); c.owner = Cloud.uid() || undefined; await DB.put("projects", c.id, c); Cloud.queue(c); projects.unshift(c); P = c; localStorage.setItem("zm-last", c.id); render(); },
+  delProj: async () => { if (P.isDemo) { toast("Demo proje silinemez; Projelerim sayfasından sıfırlayabilirsiniz."); return; } if (!confirm(`"${P.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", P.id); Cloud.remove(P.id); projects = projects.filter(x => x.id !== P.id); P = projects[0] || null; step = "home"; render(); },
   addClaim: el => { P.products[el.dataset.i].claims.push({ text: "", verified: false }); save(); render(); },
   delClaim: el => { P.products[el.dataset.i].claims.splice(el.dataset.j, 1); save(); render(); },
   delItem: el => { if (!confirm("Silinsin mi?")) return; if (el.dataset.list === "shots") unapprove(); const arr = P[el.dataset.list]; const [x] = arr.splice(el.dataset.i, 1); if (el.dataset.list === "models") P.outfits = P.outfits.filter(o => o.modelId !== x.id); save(); render(); },
@@ -986,7 +986,7 @@ $("#myProj").onclick = () => { step = "home"; render(); };
 
 async function checkConn() {
   const el = $("#connState");
-  try { const j = await (await fetch(S.proxy + "/ping")).json(); el.className = "pill " + (j.key && S.token ? "on" : "err"); el.textContent = !j.key ? "anahtar eksik" : S.token ? "bağlı" : "uygulama anahtarı yok"; }
+  try { const j = await (await fetch(S.proxy + "/ping")).json(); el.className = "pill " + (j.key && AUTH() ? "on" : "err"); el.textContent = !j.key ? "anahtar eksik" : AUTH() ? "bağlı" : "giriş yok"; }
   catch { el.className = "pill err"; el.textContent = "proxy yok"; }
 }
 
@@ -1008,4 +1008,5 @@ function askKey() {
     try { const r = await fetch(S.proxy + "/api/requests/x/status", { headers: { "x-app-token": k } }); if (r.status === 401) { ov.querySelector("#keyMsg").textContent = "Anahtar yanlış."; return; } } catch { }
     S.token = k; saveSettings(); ov.remove(); checkConn(); resumePending(); };
 }
-(async () => { await loadProjects(); await ensureDemo(); render(); checkConn(); if (S.token) resumePending(); else askKey(); })();
+(async () => { await Cloud.boot(); await loadProjects(); await ensureDemo(); Cloud.topbar(); render(); checkConn(); resumePending();
+  if (await Cloud.pull()) { P = projects.find(p => p.id === localStorage.getItem("zm-last")) || P || projects[0]; render(); } })();
