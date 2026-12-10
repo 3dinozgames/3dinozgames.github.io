@@ -504,7 +504,7 @@ const ratioIcon = f => { const [w, h] = RATIO_ICON[f] || [13, 13]; return `<svg 
 
 VIEWS.w1 = () => { const q = Q(); const curQ = QUICK.find(([pk, ik]) => P.platform === pk && P.placement === ik);
   return stepHead("Birkaç soru", "Yanıtlarınıza göre sadece gereken adımlar açılır; diğerleri soldaki menüde kapalı görünür. Yanıtları istediğiniz zaman değiştirebilirsiniz.")
-  + `<div class="card qcard"><div class="qt"><span class="qn">Q.01</span>Reklam nerede yayınlanacak?</div><div class="chips">${QUICK.map(([pk, ik, t]) => { const f = PLATFORMS[pk].items.find(x => x[0] === ik)[2]; return `<button class="chip ${curQ && curQ[0] === pk && curQ[1] === ik ? "on" : ""}" data-act="setPlace" data-p="${pk}" data-i="${ik}">${PLAT_ICONS[pk] ? `<span class="plico" style="--ico:url(platform-icons/${pk}.svg)"></span>` : ""}${t}<small>${ratioIcon(f)}${f}</small></button>`; }).join("")}</div>
+  + `<div class="card qcard"><div class="qt"><span class="qn">Q.01</span>Reklam nerede yayınlanacak?</div><div class="chips">${QUICK.map(([pk, ik, t]) => { const f = PLATFORMS[pk].items.find(x => x[0] === ik)[2]; return `<button class="chip ${curQ && curQ[0] === pk && curQ[1] === ik ? "on" : ""}" data-act="setPlace" data-p="${pk}" data-i="${ik}">${PLAT_ICONS[pk] ? `<span class="plico" style="--ico:url(platform-icons/${pk}.png)"></span>` : ""}${t}<small>${ratioIcon(f)}${f}</small></button>`; }).join("")}</div>
     <div class="qt" style="margin-top:16px;font-size:15px">Video kaç saniye olsun?</div><div class="chips">${[10, 15, 20, 30].map(d => `<button class="chip ${P.duration == d ? "on" : ""}" data-act="setDur" data-v="${d}">${d} sn</button>`).join("")}</div></div>`
   + `<div class="qgrid">` + QUESTIONS.map(([k, t, yes, no], i) => `<div class="card qcard"><div class="qt"><span class="qn">Q.0${i + 2}</span>${t}</div><div class="choice">
       <button data-act="qset" data-k="${k}" data-v="1" class="${q[k] === true ? "on" : ""}"><b>${yes[0]}</b><small>${yes[1]}</small></button>
@@ -707,4 +707,4 @@ afterRender.s_logo = () => { if (document.getElementById("logoPrev")) drawLogoPr
 
 /* platform logoları: platform-icons/<platform>.svg varsa beyaz olarak gösterilir (CSS maske) */
 const PLAT_ICONS = {};
-["instagram", "tiktok", "youtube", "linkedin", "facebook", "x"].forEach(k => fetch(`platform-icons/${k}.svg`, { method: "HEAD" }).then(r => { if (r.ok) { PLAT_ICONS[k] = 1; if (step === "w1") render(); } }).catch(() => {}));
+["instagram", "tiktok", "youtube", "linkedin", "facebook", "x"].forEach(k => fetch(`platform-icons/${k}.png`, { method: "HEAD" }).then(r => { if (r.ok) { PLAT_ICONS[k] = 1; if (step === "w1") render(); } }).catch(() => {}));

@@ -1,1 +1,1 @@
-Resmi platform logolarını (SVG) buraya koyun: instagram.svg, tiktok.svg, youtube.svg, linkedin.svg, facebook.svg, x.svg
+Kullanıcının verdiği ikon setinden kesildi: facebook, instagram, linkedin, youtube (.png, beyaz).
