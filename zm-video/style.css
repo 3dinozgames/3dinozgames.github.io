@@ -125,3 +125,7 @@ nav{position:sticky;top:60px;align-self:start;height:calc(100vh - 60px);overflow
 .linkbtn{display:inline-block;border:1.5px solid var(--or);color:var(--or);border-radius:10px;padding:7px 12px;font-size:14px;text-decoration:none}
 
 .adv summary{cursor:pointer;list-style:none}.adv summary::-webkit-details-marker{display:none}.adv summary .ct{margin:0 6px 0 0;vertical-align:middle}.adv summary::after{content:" ▾ değiştir";color:var(--or);font-size:14px;font-weight:600}.adv[open] summary::after{content:" ▴ gizle"}
+
+.tag.demo{background:var(--or);border-color:var(--or);color:#fff;font-weight:700;margin-right:6px}
+.demobanner{border:1.5px solid var(--or);background:#1d0f06;border-radius:12px;padding:12px 16px;margin-bottom:18px;font-size:15px;line-height:1.55}
+.demobanner .tag.demo{flex:none;margin-top:2px}

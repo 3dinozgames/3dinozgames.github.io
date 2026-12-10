@@ -120,9 +120,38 @@ function newProject(name = "Yeni proje") {
 let P = null, projects = [];
 let saveT;
 function save() { if (!P) return; P.updated = Date.now(); clearTimeout(saveT); const p = P; saveT = setTimeout(() => DB.put("projects", p.id, p), 300); }
+/* ---------- Demo proje: paneli anlatmak ve denemek için her zaman listede ---------- */
+const CDN = "https://d2ol7oe51mr4n9.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/";
+const DEMO_ASSETS = { boot: "demo/flakehi.jpg", logo: "logo.png", frame1: CDN + "5d5e2892-8d27-4043-8a74-18d1efee50ec.png", frame2: CDN + "c87d74cd-3f51-4c24-9951-652ce88c1802.png", sample: CDN + "5b3e5242-f73a-41e5-be61-6b0c498330b1.mp4" };
+async function fetchBlobSafe(u) { try { const r = await fetch(u); if (!r.ok) return null; return await putBlob(await r.blob()); } catch { return null; } }
+async function buildDemo(id) {
+  const [boot, logo, f1, f2, sample] = await Promise.all(Object.values(DEMO_ASSETS).map(fetchBlobSafe));
+  const p = newProject("DEMO · Lumberjack kış botu"); if (id) p.id = id;
+  Object.assign(p, { isDemo: true, brand: "Lumberjack", platform: "instagram", placement: "reels", format: "9:16", duration: 15, useModels: false,
+    setting: "snowy pine forest at golden hour, light snowfall, fresh snow on fallen logs",
+    logo, logoInfo: logo ? { transparent: true, w: 600, h: 295 } : null, logoPos: "tr", logoSize: 22,
+    endText: "Kış koleksiyonu Instreet'te", legal: "Yapay zeka ile üretilmiştir. Ürünler renk, beden ve stok adedi olarak farklılık gösterebilir." });
+  const prodId = uid();
+  p.products = [{ id: prodId, name: "Lumberjack Flake Hi bot", desc: "black soft-shell high-top hiking boot, black laces with yellow flecks, yellow LUMBERJACK maple-leaf badge on the tongue, grey midsole with yellow insert, black lug outsole",
+    img: boot, imgs: boot ? [boot] : [], cutout: null, claims: [{ text: "Su geçirmez", verified: true }, { text: "Soft shell kumaş", verified: true }] }];
+  const mk = (move, dur, action, claim, frame, src) => ({ id: uid(), productId: prodId, modelIds: [], move, dur, action, claim, takes: [], genDur: 5, startFrame: frame, frameSource: frame ? src : undefined });
+  p.shots = [
+    mk("low", 3.5, "the boot stands on a snow-covered log, snowflakes drift slowly past the camera", "", f1, "demo · Grok Image 2"),
+    mk("orbit", 3, "camera circles the boot, low golden sunlight glints on the yellow details", "Su geçirmez", f2, "demo · Qwen Image 3"),
+    mk("macro", 3, "macro close-up gliding along the laces and the yellow LUMBERJACK badge", "Soft shell kumaş", null),
+    mk("push", 3.5, "the boot steps down into fresh snow, powder puffs up around the sole", "", null),
+  ];
+  if (sample) p.exports = [{ id: uid(), blob: sample, fmt: "9:16", W: 1080, H: 1920, t: Date.now(), note: "Örnek sonuç: Lumberjack kış reklamı" }];
+  p.created = p.updated = Date.now() - 1000; // listede kendi yerinde dursun
+  await DB.put("projects", p.id, p); return p;
+}
+async function ensureDemo() {
+  if (projects.some(p => p.isDemo)) return;
+  const p = await buildDemo(); projects.push(p); if (!P) P = p;
+}
 async function loadProjects() {
   const keys = await DB.keys("projects");
-  projects = (await Promise.all(keys.map(k => DB.get("projects", k)))).filter(Boolean).sort((a, b) => (b.updated || b.created) - (a.updated || a.created));
+  projects = (await Promise.all(keys.map(k => DB.get("projects", k)))).filter(Boolean).sort((a, b) => (b.isDemo - a.isDemo) || (b.updated || b.created) - (a.updated || a.created));
   const last = localStorage.getItem("zm-last");
   P = projects.find(p => p.id === last) || projects[0] || null;
   for (const p of projects) { if (!MODELS.image[p.imageModel] || p.imageModel === "nano_banana_pro") p.imageModel = "auto"; if (!MODELS.video[p.videoModel]) p.videoModel = "seedance_2_5"; p.boardApproved ??= false; p.useModels ??= p.models.length > 0; }
@@ -210,7 +239,7 @@ function checkRules() {
   if (Math.abs(total - P.duration) > 0.6) w.push(`Toplam süre ${total.toFixed(1)} sn, hedef ${P.duration} sn.`);
   sh.forEach((s, i) => {
     if (!s.productId) w.push(`Sahne ${i + 1}: ürün seçilmemiş.`);
-    if (i && s.productId && s.productId === sh[i - 1].productId && s.claim) w.push(`Sahne ${i + 1}: aynı ürün arka arkaya.`);
+    if (i && P.products.length > 1 && s.productId && s.productId === sh[i - 1].productId && s.claim) w.push(`Sahne ${i + 1}: aynı ürün arka arkaya.`);
     (P.useModels ? s.modelIds || [] : []).forEach(mid => { if (!outfitFor(mid)) w.push(`Sahne ${i + 1}: ${byId(P.models, mid)?.name || "manken"} için kilitli kombin yok.`); });
   });
   const claims = sh.map(s => (s.claim || "").trim().toLowerCase()).filter(Boolean);
@@ -363,7 +392,22 @@ function renderTop() {
   $("#steps").innerHTML = `<a data-step="home" class="${step === "home" ? "on" : ""}"><b>📁</b>Projelerim</a>` + (P && step !== "home" ? `<div class="navproj">${esc(P.name)}</div>` + STEPS.map(([k, n], i) => (k === "models" || k === "outfits") && !P.useModels ? `<a class="off" title="Projede manken yok. Proje adımında 'Videoda manken olacak' seçeneğini açın."><b>${i + 1}</b>${n}</a>` : `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}${(k === "prod" || k === "edit") && !P.boardApproved ? ' <span title="Storyboard onayı gerekli">🔒</span>' : ""}</a>`).join("") : "");
   updateCost();
 }
-function render() { if (!P) step = "home"; if ((step === "models" || step === "outfits") && !P.useModels) step = "proj"; renderTop(); const v = $("#view"); v.innerHTML = VIEWS[step](); hydrate(v); afterRender[step]?.(); }
+const DEMO_HELP = {
+  proj: ["Proje", "Reklamın temel ayarları. Demo, Instagram Reels için dikey 9:16 ve 15 saniyelik bir Lumberjack reklamı olarak hazır. Platform seçerek boyutu, logo bölümünde de logonun yerini ve boyutunu deneyebilirsiniz; önizleme anında değişir."],
+  products: ["Ürünler", "Reklamdaki ürünler. Demoda tek ürün var: Lumberjack Flake Hi bot. Kutucuğa tıklayıp başka açılardan fotoğraf ekleyebilirsiniz. Altındaki iddialar (Su geçirmez, Soft shell kumaş) doğrulandı olarak işaretli; videoda sadece doğrulanmış iddialar yazı olarak çıkabilir."],
+  refs: ["Referans videolar", "Beğendiğiniz bir reklam videosunu yüklerseniz panel onu sahnelere ayırır. Her sahneye kamera hareketini seçip Storyboard'a gönderirsiniz; video modeli o kamera hareketini kopyalar. Demoda bu adım boş, kendi referansınızı yükleyerek deneyebilirsiniz."],
+  board: ["Storyboard", "Videonun planı: 4 sahne, her birinde ürün, kamera hareketi, süre ve ekran yazısı. İlk iki sahnenin başlangıç karesi hazır. 3. ve 4. sahnede '🍌 Higgsfield'da üret' butonunu deneyin. Her şey tamam olunca 'Storyboard'u onayla'ya basın; video üretimi ancak onaydan sonra açılır."],
+  prod: ["Üretim", "Her sahne için önce ucuz taslak (480p) üretip hareketi kontrol edin, beğendiğinizi Final (1080p) olarak üretin. Bu adım Higgsfield API bakiyenizden harcar; demoda denerken tek bir sahneyle başlayın."],
+  edit: ["Kurgu & format", "Seçilen çekimler logo, iddia yazıları, alt bilgi ve kapanış kartıyla birleştirilip tek video olarak çıkar. Formatı değiştirip (9:16 → 1:1 → 16:9) her sahnenin kadrajını kaydırabilirsiniz. Altta örnek sonuç olarak bitmiş Lumberjack reklamı duruyor."],
+  cost: ["Maliyet", "Bu projede yapılan üretimlerin tahmini maliyeti burada birikir."],
+};
+function demoBanner() {
+  if (!P?.isDemo || !DEMO_HELP[step]) return "";
+  const order = STEPS.map(s => s[0]).filter(k => DEMO_HELP[k] && (P.useModels || (k !== "models" && k !== "outfits"))); const nx = order[order.indexOf(step) + 1];
+  return `<div class="demobanner"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="tag demo">DEMO REHBERİ</span><div style="flex:1"><b>${DEMO_HELP[step][0]}:</b> ${DEMO_HELP[step][1]}</div>
+    ${nx ? `<button class="sm" data-step="${nx}">Sonraki: ${DEMO_HELP[nx][0]} →</button>` : ""}</div></div>`;
+}
+function render() { if (!P) step = "home"; if ((step === "models" || step === "outfits") && !P.useModels) step = "proj"; renderTop(); const v = $("#view"); v.innerHTML = demoBanner() + VIEWS[step](); hydrate(v); afterRender[step]?.(); }
 
 const fileBtn = (act, label, accept = "image/*", extra = "", multiple = false) => `<label class="row" style="display:inline-flex;margin:0"><span class="btn">${label}</span><input type="file" hidden accept="${accept}" data-file="${act}" ${extra} ${multiple ? "multiple" : ""}></label>`;
 const img = (id, cls = "thumb") => id ? `<img class="${cls}" data-blob="${id}">` : `<div class="${cls}" style="display:grid;place-items:center;color:var(--mut)">görsel yok</div>`;
@@ -397,11 +441,12 @@ const VIEWS = {
     ${projects.length ? `<div class="projgrid">${projects.map(p => { const [cls, st] = projStatus(p); const thumbs = (p.products || []).filter(x => x.img).slice(0, 3); const ex = p.exports?.[0];
       return `<div class="pcard" data-act="openProj" data-id="${p.id}">
         <div class="pthumb">${ex ? `<video data-blob="${ex.blob}" muted playsinline preload="metadata"></video>` : thumbs.length ? thumbs.map(x => `<img data-blob="${x.cutout || x.img}">`).join("") : `<span class="muted">Görsel yok</span>`}</div>
-        <div class="pbody"><div class="row" style="flex-wrap:nowrap"><b class="pname">${esc(p.name)}</b><div class="grow"></div><span class="tag ${cls}">${st}</span></div>
+        <div class="pbody"><div class="row" style="flex-wrap:nowrap">${p.isDemo ? `<span class="tag demo">DEMO</span>` : ""}<b class="pname">${esc(p.name)}</b><div class="grow"></div><span class="tag ${cls}">${st}</span></div>
           <div class="muted small">${esc(p.brand || "Marka girilmedi")} · ${p.format} · ${p.duration} sn</div>
           <div class="muted small">${(p.products || []).filter(x => x.img).length} ürün · ${(p.shots || []).length} sahne · ${(p.exports || []).length} video</div>
           <div class="muted small">Son değişiklik: ${fmtDate(p.updated || p.created)}</div>
-          <div class="row" style="margin-top:10px"><button data-act="openProj" data-id="${p.id}">Aç</button><button class="ghost sm" data-act="dupProjId" data-id="${p.id}">Kopyala</button><button class="danger sm" data-act="delProjId" data-id="${p.id}">Sil</button></div></div></div>`; }).join("")}</div>`
+          <div class="row" style="margin-top:10px"><button data-act="openProj" data-id="${p.id}">Aç</button><button class="ghost sm" data-act="dupProjId" data-id="${p.id}">Kopyala</button>${p.isDemo ? `<button class="ghost sm" data-act="resetDemo" data-id="${p.id}">Demoyu sıfırla</button>` : `<button class="danger sm" data-act="delProjId" data-id="${p.id}">Sil</button>`}</div>
+          ${p.isDemo ? `<div class="small" style="margin-top:8px;color:var(--mut)">Paneli tanımak ve denemek için hazır örnek. İstediğiniz gibi değiştirin; "Demoyu sıfırla" ile ilk haline döner.</div>` : ""}</div></div>`; }).join("")}</div>`
     : `<div class="card" style="text-align:center;padding:40px"><div style="font-size:18px;margin-bottom:6px">Henüz proje yok</div><div class="muted">Yukarıdan bir ad yazıp ilk projenizi oluşturun.</div></div>`}`,
 
   proj: () => `
@@ -563,7 +608,7 @@ const VIEWS = {
         <div class="row" style="margin-top:6px"><select data-fmode="${i}" style="width:auto"><option value="cover" ${fr.mode !== "blur" ? "selected" : ""}>Kırp</option><option value="blur" ${fr.mode === "blur" ? "selected" : ""}>Bulanık arka plan</option></select></div>
         <label>Yatay kadraj</label><input type="range" min="0" max="1" step="0.01" value="${fr.ox ?? 0.5}" data-fx="${i}" style="width:100%">
         <label>Dikey kadraj</label><input type="range" min="0" max="1" step="0.01" value="${fr.oy ?? 0.5}" data-fy="${i}" style="width:100%"></div>`; }).join("") || `<p class="muted">Üretim adımında sahneler için çekim seçin.</p>`}</div>
-    <h2>Oluşturulan videolar</h2><div class="grid">${P.exports.map(e => `<div class="card"><video data-blob="${e.blob}" controls playsinline></video><div class="row small muted">${e.fmt} · ${e.W}×${e.H} · ${new Date(e.t).toLocaleString("tr")}<div class="grow"></div><button class="sm" data-act="download" data-b="${e.blob}" data-n="${esc(P.name)}_${e.fmt.replace(":", "x")}.mp4">İndir</button></div></div>`).join("") || `<p class="muted">Henüz yok.</p>`}</div>`; },
+    <h2>Oluşturulan videolar</h2><div class="grid">${P.exports.map(e => `<div class="card"><video data-blob="${e.blob}" controls playsinline></video>${e.note ? `<div style="margin:6px 0 2px;font-weight:600">${esc(e.note)}</div>` : ""}<div class="row small muted">${e.fmt} · ${e.W}×${e.H} · ${new Date(e.t).toLocaleString("tr")}<div class="grow"></div><button class="sm" data-act="download" data-b="${e.blob}" data-n="${esc(P.name)}_${e.fmt.replace(":", "x")}.mp4">İndir</button></div></div>`).join("") || `<p class="muted">Henüz yok.</p>`}</div>`; },
 
   cost: () => { const sum = k => P.costs.filter(c => !k || c.kind === k).reduce((a, c) => a + c.usd, 0);
     return `<h1>Maliyet</h1><p class="sub">Bu projede harcanan tahmini tutar.</p>
@@ -574,7 +619,8 @@ const VIEWS = {
 };
 
 function locked() { return `<h1>Storyboard onayı gerekli</h1><p class="sub">Video üretimine geçmeden önce storyboard tamamlanmalı ve onaylanmalı. Böylece kredi harcamadan önce sahneler, ürünler, kamera hareketleri ve iddialar netleşir.</p>
-  <div class="card row"><span class="tag warn">🔒 Kilitli</span><span class="muted">${P.shots.length ? `${P.shots.length} sahne hazır, onay bekliyor.` : "Henüz sahne yok."}</span><div class="grow"></div><button data-act="goBoard">Storyboard'a git</button></div>`; }
+  <div class="card row"><span class="tag warn">🔒 Kilitli</span><span class="muted">${P.shots.length ? `${P.shots.length} sahne hazır, onay bekliyor.` : "Henüz sahne yok."}</span><div class="grow"></div><button data-act="goBoard">Storyboard'a git</button></div>
+  ${P.exports?.length ? `<h2>${P.isDemo ? "Örnek sonuç" : "Daha önce oluşturulan videolar"}</h2><div class="grid">${P.exports.map(e => `<div class="card"><video data-blob="${e.blob}" controls playsinline style="max-height:520px"></video>${e.note ? `<div style="margin-top:6px;font-weight:600">${esc(e.note)}</div>` : ""}</div>`).join("")}</div>` : ""}`; }
 function blockers() { const b = []; if (!P.shots.length) b.push("en az bir sahne ekleyin"); P.shots.forEach((s, i) => { if (!s.productId) b.push(`sahne ${i + 1} için ürün seçin`); else if (!byId(P.products, s.productId)?.img) b.push(`sahne ${i + 1} ürününün fotoğrafı yüklenmemiş`); if (!s.move) b.push(`sahne ${i + 1} için kamera hareketi seçin`); if (!(+s.dur > 0)) b.push(`sahne ${i + 1} için süre girin`); }); return b; }
 function unapprove() { if (P.boardApproved) { P.boardApproved = false; toast("Storyboard değişti; video üretimi için yeniden onaylayın."); } }
 
@@ -710,10 +756,12 @@ const ACTS = {
   placement: el => { const it = PLATFORMS[P.platform].items.find(x => x[0] === el.dataset.v); P.placement = it[0]; P.format = it[2]; P.duration = it[3]; save(); render(); },
   createProj: async () => { const n = ($("#newName").value || "").trim() || "Yeni reklam"; const p = newProject(n); p.updated = Date.now(); await DB.put("projects", p.id, p); projects.unshift(p); P = p; localStorage.setItem("zm-last", p.id); step = "proj"; render(); },
   openProj: (el, e) => { if (e?.target.closest("button") && e.target.closest("button") !== el) return; P = projects.find(p => p.id === el.dataset.id); localStorage.setItem("zm-last", P.id); step = "proj"; resumePending(); render(); },
-  dupProjId: async el => { const src = projects.find(p => p.id === el.dataset.id); const c = structuredClone(src); c.id = "p_" + uid(); c.name += " (kopya)"; c.created = c.updated = Date.now(); await DB.put("projects", c.id, c); projects.unshift(c); render(); },
+  resetDemo: async el => { if (!confirm("Demo proje ilk haline dönsün mü? Demoda yaptığınız değişiklikler silinir.")) return; const old = projects.find(p => p.id === el.dataset.id);
+    const p = await buildDemo(old.id); projects = projects.map(x => x.id === p.id ? p : x); if (P?.id === p.id) P = p; toast("Demo sıfırlandı"); render(); },
+  dupProjId: async el => { const src = projects.find(p => p.id === el.dataset.id); const c = structuredClone(src); c.id = "p_" + uid(); c.name = c.name.replace(/^DEMO · /, "") + " (kopya)"; c.isDemo = false; c.created = c.updated = Date.now(); await DB.put("projects", c.id, c); projects.unshift(c); render(); },
   delProjId: async el => { const p = projects.find(x => x.id === el.dataset.id); if (!confirm(`"${p.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", p.id); projects = projects.filter(x => x !== p); if (P?.id === p.id) P = projects[0] || null; render(); },
-  dupProj: async () => { const c = structuredClone(P); c.id = "p_" + uid(); c.name += " (kopya)"; c.created = Date.now(); await DB.put("projects", c.id, c); projects.unshift(c); P = c; localStorage.setItem("zm-last", c.id); render(); },
-  delProj: async () => { if (!confirm(`"${P.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", P.id); projects = projects.filter(x => x.id !== P.id); P = projects[0] || null; step = "home"; render(); },
+  dupProj: async () => { const c = structuredClone(P); c.id = "p_" + uid(); c.name = c.name.replace(/^DEMO · /, "") + " (kopya)"; c.isDemo = false; c.created = Date.now(); await DB.put("projects", c.id, c); projects.unshift(c); P = c; localStorage.setItem("zm-last", c.id); render(); },
+  delProj: async () => { if (P.isDemo) { toast("Demo proje silinemez; Projelerim sayfasından sıfırlayabilirsiniz."); return; } if (!confirm(`"${P.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", P.id); projects = projects.filter(x => x.id !== P.id); P = projects[0] || null; step = "home"; render(); },
   addClaim: el => { P.products[el.dataset.i].claims.push({ text: "", verified: false }); save(); render(); },
   delClaim: el => { P.products[el.dataset.i].claims.splice(el.dataset.j, 1); save(); render(); },
   delItem: el => { if (!confirm("Silinsin mi?")) return; if (el.dataset.list === "shots") unapprove(); const arr = P[el.dataset.list]; const [x] = arr.splice(el.dataset.i, 1); if (el.dataset.list === "models") P.outfits = P.outfits.filter(o => o.modelId !== x.id); save(); render(); },
@@ -885,4 +933,4 @@ function askKey() {
     try { const r = await fetch(S.proxy + "/api/requests/x/status", { headers: { "x-app-token": k } }); if (r.status === 401) { ov.querySelector("#keyMsg").textContent = "Anahtar yanlış."; return; } } catch { }
     S.token = k; saveSettings(); ov.remove(); checkConn(); resumePending(); };
 }
-(async () => { await loadProjects(); render(); checkConn(); if (S.token) resumePending(); else askKey(); })();
+(async () => { await loadProjects(); await ensureDemo(); render(); checkConn(); if (S.token) resumePending(); else askKey(); })();
