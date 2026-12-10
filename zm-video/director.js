@@ -59,7 +59,7 @@ async function planStoryboard() {
   const content = [];
   for (const [i, p] of prods.entries()) { content.push({ type: "text", text: `Product ${i}: ${p.name || "product"}` }); for (const b of (p.imgs?.length ? p.imgs : [p.img]).slice(0, 2)) content.push(imgPart(await blobB64(b))); }
   if (P.useModels) for (const [i, m] of P.models.entries()) { const o = outfitFor(m.id); const op = o && byId(P.products, o.productId);
-    content.push({ type: "text", text: `Person ${i}: ${m.name || ""} ${m.desc || ""}. Outfit (locked for every shot): ${o?.desc || "as in outfit photo"}${op ? `, wearing product "${op.name}"` : ""}` });
+    content.push({ type: "text", text: `Person ${i}: ${m.name || ""} ${m.desc || ""}. Outfit (locked for every shot): ${outfitText(o) || (o?.desc || "as in outfit photo") + (op ? `, wearing product \"${op.name}\"` : "")}` });
     if (m.sheet || m.photo) content.push(imgPart(await blobB64(m.sheet || m.photo))); if (o?.img) content.push(imgPart(await blobB64(o.img))); }
   if (w.refFrames?.length) { content.push({ type: "text", text: "Reference ad the client likes (sampled frames in order) — borrow its pacing, framing and camera language, never its brands, people or text:" }); w.refFrames.forEach(f => content.push(imgPart(f))); }
   content.push({ type: "text", text: `Brief (Turkish, from the client): ${w.brief}
@@ -87,7 +87,7 @@ async function makeFrame(ws, render) {
   const refs = shotRefs(ws); let prompt = ws.framePrompt; let best = null;
   for (let k = ws.tries; k < MAX_FRAME_TRIES; k++) {
     ws.tries = k + 1; ws.status = k ? `kare yeniden üretiliyor (${k + 1}/${MAX_FRAME_TRIES})` : "kare üretiliyor"; save(); render();
-    const ppl = (ws.people || []).map(mid => { const m = byId(P.models, mid); const o = outfitFor(mid); return m ? `${m.name || "person"} (${m.desc || "as in reference"}) wearing ${o?.desc || "the outfit in the reference"}` : ""; }).filter(Boolean).join("; ");
+    const ppl = (ws.people || []).map(mid => { const m = byId(P.models, mid); const o = outfitFor(mid); return m ? `${m.name || "person"} (${m.desc || "as in reference"}) wearing ${outfitText(o) || o?.desc || "the outfit in the reference"}` : ""; }).filter(Boolean).join("; ");
     const fid = await genImage(`${ASPECT_EN[P.format]} opening frame of a video ad. ${prompt}${ppl ? ` People: ${ppl}; same face, body and outfit as their reference images.` : ""}${fidelity}`, refs, P.format, `Sahne: ${ws.title} kare`);
     ws.status = "kare kontrol ediliyor"; save(); render();
     const content = [{ type: "text", text: "Product reference photo(s):" }]; for (const b of refs.slice(0, 2)) content.push(imgPart(await blobB64(b)));
@@ -193,6 +193,7 @@ async function prepModels() {
     if (!m.sheet && !m.photo && m.desc) { wlog(`${m.name || "Manken"}: tariften görsel üretiliyor`);
       m.sheet = await genImage(`Full-body fashion photo of ${m.desc}: one person standing, entire body visible head to toe including shoes, neutral light-grey studio background, soft even light, photoreal, vertical. Plain neutral clothing. No text.`, [], "9:16", `${m.name || "manken"} görseli`); save(); }
     const o = outfitFor(m.id);
+    if (o && !o.img && hasSlots(o)) { await makeOutfit(m, o); continue; }
     if (o && !o.img && (o.desc || o.productId)) { const p = byId(P.products, o.productId); wlog(`${m.name || "Manken"}: kombin görseli üretiliyor`);
       o.img = await genImage(`Full-body fashion photo of the same person as the reference, wearing ${o.desc || "the same outfit as in the reference"}${p ? ` and ${p.name || "the product"} exactly as in the product reference` : ""}. Standing, head to toe visible, neutral studio background, photoreal. No text.`, [m.sheet || m.photo, p?.img], "9:16", `${m.name || "manken"} kombin`); save(); }
   }
@@ -226,8 +227,7 @@ function panelModels() {
         <div class="row" style="align-items:stretch;flex-wrap:nowrap;margin-top:8px"><label class="logobox" style="width:110px;height:160px">${m.sheet || m.photo ? `<img data-blob="${m.sheet || m.photo}">` : `<span class="small">+ Fotoğraf</span>`}<input type="file" hidden accept="image/*" data-file="modelPhoto" data-i="${i}"></label>
         <div style="flex:1">${inp(`models.${i}.name`, m.name, "İsim")}<textarea data-bind="models.${i}.desc" style="min-height:90px;margin-top:6px" placeholder="Fotoğraf yoksa tarif edin: ör. 28 yaşında, kısa koyu saçlı, atletik erkek">${esc(m.desc)}</textarea></div></div></div>`).join("")}</div>` : ""}
       <button class="sm" data-act="addModel" style="margin-top:8px">+ Manken ekle</button></div></details>
-    ${P.models.length ? `<label>Ne giysinler? <span class="muted">(boş bırakırsanız fotoğraftaki kıyafetle, ürünle birlikte)</span></label>${P.models.map((m, i) => { const o = outfitFor(m.id) || (P.outfits.push({ id: uid(), modelId: m.id, desc: "", img: null, productId: P.products.find(x => x.img)?.id || "" }), outfitFor(m.id)); const oi = P.outfits.indexOf(o);
-      return `<div class="row" style="flex-wrap:nowrap;margin-top:6px"><b style="min-width:90px">${esc(m.name || "Manken " + (i + 1))}</b><input type="text" data-bind="outfits.${oi}.desc" value="${esc(o.desc)}" placeholder="ör. haki parka, koyu kargo pantolon"></div>`; }).join("")}` : ""}` : ""}`; }
+    ${P.models.length ? `<label>Kıyafetler <span class="muted">(mankenin yanındaki kutucuklara basın)</span></label>${P.models.map(dresser).join("")}` : ""}` : ""}`; }
 function panelRef() { const w = W(); return `<div class="small muted" style="margin-bottom:8px">Beğendiğiniz bir reklamı yükleyin; temposu ve kamera dili örnek alınır (markası ve kişileri değil).</div>${fileBtn("wzRef", w.refFrames?.length ? `Yüklendi (${w.refFrames.length} kare) — değiştir` : "Örnek video yükle", "video/*")}`; }
 function panelAdv() { return `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"><div><label style="margin-top:0">Süre</label><div class="choice">${[10, 15, 20, 30].map(d => `<button data-act="setDur" data-v="${d}" class="${P.duration == d ? "on" : ""}"><b>${d} sn</b></button>`).join("")}</div></div>
   ${["image", "video"].map(k => `<div><label style="margin-top:0">${k === "image" ? "Kare modeli" : "Video modeli"}</label><select data-mpick="${k}">${Object.entries(MODELS[k]).filter(([id]) => modelState[id] !== "off" && id !== "nano_banana_pro").map(([id, m]) => `<option value="${id}" ${P[k + "Model"] === id ? "selected" : ""}>${m.name}</option>`).join("")}</select></div>`).join("")}
@@ -375,3 +375,83 @@ localStorage.setItem("zm-tour", "1"); document.querySelectorAll(".tourtip").forE
 
 DEMO_HELP.w1 = ["Örnek proje", "Gerçek girdilerle bu panelde üretilmiş bir reklam. Yukarıda ürün fotoğrafı, tarif ve platform; altında storyboard ve video. Kendi reklamınız için \"Bu örnekten kendi projemi başlat\"a basın."];
 delete DEMO_HELP.w2; delete DEMO_HELP.w3;
+
+/* ---------- kıyafet giydirme: üst / dış giyim / alt / ayakkabı / aksesuar ---------- */
+const SLOTS = [["ust", "Üst", "top"], ["dis", "Dış giyim", "outerwear"], ["alt", "Alt", "bottom"], ["ayak", "Ayakkabı", "shoes"], ["aks", "Aksesuar", "accessory"]];
+let openSlot = null; let slotBusy = null;
+function ensureOutfit(m) { let o = outfitFor(m.id); if (!o) { o = { id: uid(), modelId: m.id, desc: "", img: null, productId: P.products.find(x => x.img)?.id || "" }; P.outfits.push(o); } o.slots ||= {}; return o; }
+const slotOf = (o, k) => (o.slots ||= {})[k] ||= { imgs: [], desc: "", productId: "", title: "" };
+const slotFilled = sl => !!(sl && (sl.imgs?.length || sl.productId || sl.desc?.trim()));
+function hasSlots(o) { return !!o?.slots && SLOTS.some(([k]) => slotFilled(o.slots[k])); }
+function slotThumb(sl) { return sl.imgs?.[0] || byId(P.products, sl.productId)?.img || null; }
+function outfitText(o) { if (!hasSlots(o)) return ""; return SLOTS.filter(([k]) => slotFilled(o.slots[k])).map(([k, , en]) => { const sl = o.slots[k]; const p = byId(P.products, sl.productId);
+  return `${en}: ${p ? `the advertised product "${p.name || "product"}"` : ""}${sl.desc || sl.title ? `${p ? ", " : ""}${sl.desc || sl.title}` : ""}${sl.imgs?.length ? `${p || sl.desc || sl.title ? " " : ""}(the garment exactly as in its reference photo)` : ""}`; }).join("; "); }
+function outfitChanged(o) { o.img = null; const w = W(); if (w.shots.length) toast("Kıyafet değişti — storyboard'u yeniden planlayınca yeni kombin kullanılır.", 4000); }
+async function makeOutfit(m, o) {
+  const refs = [m.sheet || m.photo]; const parts = [];
+  for (const [k, , en] of SLOTS) { const sl = o.slots?.[k]; if (!slotFilled(sl)) continue; const p = byId(P.products, sl.productId); let txt = `${en}: `;
+    const add = (b, what) => { if (b && refs.length < 10) { refs.push(b); return `reference image ${refs.length}`; } return ""; };
+    if (p) { const r = add(p.img); txt += `the advertised product "${p.name || "product"}"${r ? ` (${r}, keep its logo, colors and details exactly)` : ""}`; }
+    for (const b of (sl.imgs || []).slice(0, 2)) { const r = add(b); if (r) txt += `${p ? " / " : ""}the garment in ${r}`; }
+    if (sl.desc || sl.title) txt += ` — ${sl.desc || sl.title}`;
+    parts.push(txt); }
+  wlog(`${m.name || "Manken"}: kombin giydiriliyor`);
+  o.img = await genImage(`Full-body fashion catalog photo. Reference image 1 is the person: keep the same face, hair, body and skin tone. Dress this person in exactly these items, matching each reference's color, material, pattern and logos: ${parts.join("; ")}. Any clothing item not listed stays as in reference 1. Standing relaxed, entire body visible head to toe including shoes, seamless light grey studio background, soft even light, photoreal, vertical. No text, no watermark.`, refs.filter(Boolean), "9:16", `${m.name || "manken"} kombin`);
+  save();
+}
+function dresser(m, mi) { const o = ensureOutfit(m);
+  const box = ([k, t]) => { const sl = slotOf(o, k); const th = slotThumb(sl); const on = openSlot === `${m.id}:${k}`;
+    return `<button class="slotbox ${slotFilled(sl) ? "has" : ""} ${on ? "on" : ""}" data-act="slotOpen" data-m="${m.id}" data-k="${k}">${th ? `<img data-blob="${th}">` : `<b>+</b>`}<span>${t}</span></button>`; };
+  const cur = openSlot?.startsWith(m.id + ":") ? openSlot.split(":")[1] : null;
+  return `<div class="dresser"><div class="dmodel">${m.sheet || m.photo ? `<img data-blob="${m.sheet || m.photo}">` : m.libUrl ? `<img src="${m.libUrl}">` : `<div class="muted small" style="padding:20px">Fotoğraf yok — tariften üretilecek</div>`}<div class="dname">${esc(m.name || "Manken " + (mi + 1))}</div></div>
+    <div class="dslots">${SLOTS.map(box).join("")}</div>
+    <div class="dout">${o.img ? `<img data-blob="${o.img}"><div class="small muted">Giydirilmiş hali</div>` : `<div class="small muted" style="padding:10px">${hasSlots(o) ? "Kıyafetleri seçtiniz. Önizleyebilir ya da doğrudan reklamı oluşturabilirsiniz." : "Kutucuklar boşsa manken kendi kıyafetiyle, reklamdaki ürünle görünür."}</div>`}
+      ${hasSlots(o) ? `<button class="sm ${o.img ? "ghost" : ""}" data-act="dressNow" data-m="${m.id}" ${slotBusy ? "disabled" : ""}>${slotBusy === m.id ? "Giydiriliyor…" : o.img ? "↻ Yeniden giydir" : "Giydirip önizle"}<small style="display:block;font-weight:400;opacity:.8">~$0.03</small></button>` : ""}</div>
+    ${cur ? slotEditor(m, o, cur) : ""}</div>`; }
+function slotEditor(m, o, k) { const sl = slotOf(o, k); const t = SLOTS.find(x => x[0] === k)[1]; const prods = P.products.filter(p => p.img);
+  return `<div class="sloted" data-sdrop="${m.id}:${k}"><div class="row"><b>${esc(m.name || "Manken")} · ${t}</b><div class="grow"></div>${slotFilled(sl) ? `<button class="sm danger" data-act="slotClear" data-m="${m.id}" data-k="${k}">Temizle</button>` : ""}<button class="sm" data-act="slotOpen" data-m="${m.id}" data-k="${k}">Tamam</button></div>
+    ${prods.length ? `<div class="small muted" style="margin-top:10px">Reklamdaki ürün mü?</div><div class="chips">${prods.map(p => `<button class="chip ${sl.productId === p.id ? "on" : ""}" data-act="slotProd" data-m="${m.id}" data-k="${k}" data-p="${p.id}"><img data-blob="${p.img}" class="chipimg">${esc(p.name || "Ürün")}</button>`).join("")}</div>` : ""}
+    <div class="small muted" style="margin-top:12px">Ya da kıyafetin fotoğrafı / linki:</div>
+    <div class="row" style="margin-top:6px">${(sl.imgs || []).map((b, j) => `<div class="sthumb"><img data-blob="${b}"><a data-act="slotRm" data-m="${m.id}" data-k="${k}" data-j="${j}">×</a></div>`).join("")}
+      <label class="btn sm">${sl.imgs?.length ? "+ Fotoğraf" : "Fotoğraf yükle"}<input type="file" hidden multiple accept="image/*" data-file="slotImg" data-m="${m.id}" data-k="${k}"></label></div>
+    <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="slotUrl" placeholder="Ürün sayfasının ya da görselin linkini yapıştırın"><button class="sm" data-act="slotUrl" data-m="${m.id}" data-k="${k}" ${slotBusy ? "disabled" : ""}>${slotBusy === "url" ? "Alınıyor…" : "Linkten al"}</button></div>
+    <div class="small muted" style="margin-top:4px">İpucu: Bazı mağazalar otomatik almaya izin vermez. O zaman sitedeki ürün görseline sağ tıklayıp "Resmi Kopyala" deyin ve burada Cmd+V yapın, ya da görseli bu kutuya sürükleyin.</div>
+    <label>Kısa tarif <span class="muted">(isteğe bağlı)</span></label><input type="text" data-bind="outfits.${P.outfits.indexOf(o)}.slots.${k}.desc" value="${esc(sl.desc || "")}" placeholder="ör. siyah deri ceket, dar kesim">
+  </div>`; }
+async function slotAddBlob(mid, k, blobId, title) { const o = ensureOutfit(byId(P.models, mid)); const sl = slotOf(o, k); sl.imgs.push(blobId); if (title && !sl.title) sl.title = title; outfitChanged(o); save(); render(); }
+async function grab(url) { const r = await fetch(S.proxy + "/grab", { method: "POST", headers: { "x-app-token": S.token, "content-type": "application/json" }, body: JSON.stringify({ url }) });
+  const ct = r.headers.get("content-type") || ""; if (ct.startsWith("image/")) return { blob: await r.blob() };
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Link açılamadı"); return j; }
+async function slotFromUrl(mid, k, url) {
+  url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; }
+  slotBusy = "url"; render();
+  try { let j = await grab(url); let title = "";
+    if (!j.blob) { title = j.title || ""; if (!j.images?.length) throw new Error("Bu sayfadan ürün görseli alınamadı (site engelliyor olabilir)."); j = await grab(j.images[0]); if (!j.blob) throw new Error("Görsel indirilemedi."); }
+    await slotAddBlob(mid, k, await putBlob(j.blob), title); toast(title ? `Eklendi: ${title}` : "Görsel eklendi"); }
+  catch (e) { toast(e.message + " Görseli kopyalayıp burada Cmd+V yapabilirsiniz.", 8000); }
+  finally { slotBusy = null; render(); } }
+Object.assign(ACTS, {
+  slotOpen: el => { const key = `${el.dataset.m}:${el.dataset.k}`; openSlot = openSlot === key ? null : key; render(); },
+  slotProd: el => { const o = ensureOutfit(byId(P.models, el.dataset.m)); const sl = slotOf(o, el.dataset.k); sl.productId = sl.productId === el.dataset.p ? "" : el.dataset.p;
+    if (sl.productId) for (const [k] of SLOTS) if (k !== el.dataset.k && o.slots[k]?.productId === sl.productId) o.slots[k].productId = "";
+    outfitChanged(o); save(); render(); },
+  slotRm: el => { const o = ensureOutfit(byId(P.models, el.dataset.m)); slotOf(o, el.dataset.k).imgs.splice(+el.dataset.j, 1); outfitChanged(o); save(); render(); },
+  slotClear: el => { const o = ensureOutfit(byId(P.models, el.dataset.m)); o.slots[el.dataset.k] = { imgs: [], desc: "", productId: "", title: "" }; outfitChanged(o); save(); render(); },
+  slotUrl: el => slotFromUrl(el.dataset.m, el.dataset.k, $("#slotUrl")?.value),
+  dressNow: async el => { const m = byId(P.models, el.dataset.m); const o = ensureOutfit(m); if (!S.token) return askKey(); slotBusy = m.id; render();
+    try { if (!m.sheet && !m.photo && m.libUrl) m.sheet = await fetchToBlob(m.libUrl); if (!m.sheet && !m.photo) throw new Error("Önce mankenin fotoğrafı olmalı (ya da hazır manken seçin)."); await makeOutfit(m, o); }
+    catch (e) { toast(e.message, 7000); } finally { slotBusy = null; save(); render(); } },
+});
+Object.assign(FILES, { slotImg: async (f, el) => { const o = ensureOutfit(byId(P.models, el.dataset.m)); slotOf(o, el.dataset.k).imgs.push(await putBlob(f)); outfitChanged(o); } });
+/* kıyafet kutusuna yapıştırma ve sürükleme (dosya ya da başka sekmeden görsel) */
+document.addEventListener("paste", e => { if (!openSlot || step !== "w1" || e.target.id === "slotUrl" && (e.clipboardData?.getData("text") || "").startsWith("http")) return;
+  const it = [...(e.clipboardData?.items || [])].find(x => x.type.startsWith("image/")); const [mid, k] = openSlot.split(":");
+  if (it) { e.preventDefault(); putBlob(it.getAsFile()).then(b => slotAddBlob(mid, k, b)); return; }
+  const t = (e.clipboardData?.getData("text") || "").trim(); if (/^https?:\/\//.test(t) && e.target.tagName !== "INPUT") { e.preventDefault(); slotFromUrl(mid, k, t); } });
+document.addEventListener("dragover", e => { const z = e.target.closest?.("[data-sdrop]"); if (z) { e.preventDefault(); z.classList.add("over"); } });
+document.addEventListener("dragleave", e => { const z = e.target.closest?.("[data-sdrop]"); if (z) z.classList.remove("over"); });
+document.addEventListener("drop", async e => { const z = e.target.closest?.("[data-sdrop]"); if (!z) return; e.preventDefault(); e.stopPropagation(); const [mid, k] = z.dataset.sdrop.split(":");
+  const files = [...e.dataTransfer.files].filter(f => f.type.startsWith("image/"));
+  if (files.length) { for (const f of files) await slotAddBlob(mid, k, await putBlob(f)); return; }
+  const u = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain") || "").split("\n")[0].trim(); if (u) slotFromUrl(mid, k, u); }, true);
+document.addEventListener("change", e => { const t = e.target; if (/^outfits\.\d+\.slots\./.test(t.dataset.bind || "")) { const o = P.outfits[+t.dataset.bind.split(".")[1]]; if (o) { o.img = null; save(); } } });

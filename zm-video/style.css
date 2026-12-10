@@ -197,3 +197,21 @@ main{padding-bottom:40px}
 .libcard img{width:100%;aspect-ratio:9/16;object-fit:cover;display:block}.libcard span{font-size:13px;padding:6px 4px}
 .libcard.on{border-color:var(--or)}.libcard i{position:absolute;top:6px;right:6px;background:var(--or);color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-style:normal;font-size:14px}
 .badgein{padding:5px 9px !important;font-size:14px !important}
+
+/* manken giydirme */
+.dresser{display:grid;grid-template-columns:170px 120px 1fr;gap:14px;align-items:start;border:1.5px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
+.dmodel{position:relative}.dmodel img{width:170px;aspect-ratio:9/16;object-fit:cover;border-radius:10px;display:block;background:#0b0d16}
+.dname{text-align:center;font-weight:600;margin-top:6px}
+.dslots{display:flex;flex-direction:column;gap:8px}
+.slotbox{display:flex;align-items:center;gap:8px;background:#000;border:1.5px dashed var(--line);border-radius:10px;padding:6px 8px;color:var(--mut);font-weight:500;font-size:13px;height:56px;text-align:left}
+.slotbox b{width:40px;height:40px;display:grid;place-items:center;border-radius:8px;background:#0b0d16;color:var(--or);font-size:20px;flex:none}
+.slotbox img{width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none;background:#fff}
+.slotbox.has{border-style:solid;border-color:var(--ok);color:var(--tx)}.slotbox.on{border-color:var(--or);border-style:solid;color:var(--or)}
+.dout{display:flex;flex-direction:column;gap:8px;align-items:flex-start}.dout img{width:170px;aspect-ratio:9/16;object-fit:cover;border-radius:10px}
+.sloted{grid-column:1/-1;border:1.5px solid var(--or);border-radius:12px;padding:14px;background:#0a0603}
+.sloted.over{background:#2a1406}
+.chipimg{width:26px;height:26px;object-fit:contain;border-radius:6px;background:#fff;align-self:center}
+.sthumb{position:relative}.sthumb img{width:64px;height:64px;object-fit:cover;border-radius:8px;background:#fff;display:block}
+.sthumb a{position:absolute;top:-6px;right:-6px;background:var(--bad);color:#fff;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;cursor:pointer;font-size:13px}
+@media(max-width:800px){.dresser{grid-template-columns:120px 1fr}.dmodel img{width:120px}.dout{grid-column:1/-1}}
+.sloted button{white-space:nowrap}
