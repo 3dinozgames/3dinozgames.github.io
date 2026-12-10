@@ -118,10 +118,10 @@ async function makeVideo(ws, rerender) {
     catch { motion += ` Client feedback to fix: ${note}.`; } wlog(`${ws.title}: notunuzla yeniden üretiliyor — "${note}"`); }
   for (let k = ws.resume && ws.jobId ? Math.max(0, (ws.vtries || 1) - 1) : ws.vtries || 0; k < MAX_VIDEO_TRIES; k++) {
     ws.vtries = k + 1; ws.vStart = Date.now(); ws.status = k ? "video yeniden üretiliyor" : "video üretiliyor"; save(); rerender();
-    const startUrl = await uploadBlob(ws.frame); const vm = MODELS.video[P.videoModel] || MODELS.video.seedance_2_5;
+    const vm = MODELS.video[P.videoModel] || MODELS.video.seedance_2_5;
     const prompt = `${ASPECT_EN[P.format]} commercial shot. Camera: ${MOVE_EN[ws.move]}. ${motion} Setting: ${P.setting}.${fidelity} Realistic physics, smooth natural motion.`;
     let id = k === (ws.vtries - 1) && ws.jobId && ws.resume ? ws.jobId : null; ws.resume = false;
-    if (!id) { id = await submit("video", buildVideo(vm, { prompt, startUrl, refUrls: [], videoUrls: [], dur: gen, mode: "final" }), `Sahne: ${ws.title} video`, gen * vm.final); ws.jobId = id; ws.jobAt = Date.now(); save(); }
+    if (!id) { const startUrl = await uploadBlob(ws.frame); id = await submit("video", buildVideo(vm, { prompt, startUrl, refUrls: [], videoUrls: [], dur: gen, mode: "final" }), `Sahne: ${ws.title} video`, gen * vm.final); ws.jobId = id; ws.jobAt = Date.now(); save(); }
     let j; try { j = await waitResult(id, st => { ws.status = "video: " + ({ queued: "sırada", in_progress: "üretiliyor", processing: "üretiliyor" }[st] || st); rerender(); }, 15 * 60e3); }
     catch (e) { ws.jobId = null; save(); if (k + 1 < MAX_VIDEO_TRIES) { wlog(`${ws.title}: ${e.message} — yeniden deneniyor`); continue; } throw e; }
     ws.jobId = null; const blob = await fetchToBlob(resultURL(j));
@@ -152,13 +152,13 @@ function syncShots() {
 
 /* ---------- akışlar ---------- */
 async function runBoard() {
-  if (wzBusy) return; wzBusy = true; const w = W(); w.running = true; w.phase = "plan"; w.startedAt = Date.now(); save(); let ok = false;
+  if (wzBusy) return; wzBusy = true; const w = W(); w.running = true; w.autoResume = "board"; w.phase = "plan"; w.startedAt = Date.now(); save(); let ok = false;
   try { await prepModels(); if (!w.shots.length) await planStoryboard(); w.phase = "frames"; wzRender();
     await pool(w.shots.filter(s => !s.frame), 3, ws => makeFrame(ws, wzRender)); w.stage = "board"; wlog("Storyboard hazır — kontrol edip onaylayın"); ok = true; }
-  catch (e) { wlog("Hata: " + e.message); toast(e.message, 8000); } finally { wzBusy = false; w.running = false; w.phase = ""; save(); wzRender(); if (ok) notifyDone("Storyboard hazır", "Kareleri kontrol edip onaylayın."); }
+  catch (e) { wlog("Hata: " + e.message); toast(e.message, 8000); } finally { wzBusy = false; w.running = false; w.autoResume = false; w.phase = ""; save(); wzRender(); if (ok) notifyDone("Storyboard hazır", "Kareleri kontrol edip onaylayın."); }
 }
 async function runVideos() {
-  if (wzBusy) return; wzBusy = true; const w = W(); w.running = true; w.phase = "videos"; w.startedAt = Date.now(); w.userOK = false; let ok = false;
+  if (wzBusy) return; wzBusy = true; const w = W(); w.running = true; w.autoResume = "videos"; w.phase = "videos"; w.startedAt ||= Date.now(); if (!w.resuming) w.startedAt = Date.now(); w.resuming = false; w.userOK = false; let ok = false;
   try { w.stage = "video"; save(); step = "w3"; render();
     await pool(w.shots.filter(s => !s.video), 4, ws => makeVideo(ws, wzRender));
     if (w.shots.some(s => !s.video)) throw new Error("Bazı sahnelerin videosu üretilemedi; sahnenin yanındaki 'Tekrar dene' ile yeniden deneyin.");
@@ -168,7 +168,7 @@ async function runVideos() {
     syncShots(); wlog("Montaj yapılıyor (Kampanya şablonu)…"); w.status = "montaj"; w.phase = "edit"; w.editStart = Date.now(); wzRender();
     P.editStyle ||= "campaign"; const id = await exportVideo(P.format, 1, m => { w.status = m; const el = document.getElementById("wzstat"); if (el) el.textContent = m; });
     w.final = id; w.status = ""; recordDur("edit", Date.now() - w.editStart); wlog(w.shots.every(s => s.videoChecked) ? "Reklam hazır ✓" : "Reklam hazır — kontrol edilemeyen sahneler var, lütfen izleyin"); ok = true; }
-  catch (e) { wlog("Hata: " + e.message); toast(e.message, 8000); } finally { wzBusy = false; w.running = false; w.phase = ""; save(); wzRender(); if (ok === "gate") notifyDone("Videolara bakmanız gerekiyor", "Bazı sahneler beklenen kaliteye ulaşmadı."); else if (ok) notifyDone("Reklam videosu hazır", "İzleyip indirebilirsiniz."); }
+  catch (e) { wlog("Hata: " + e.message); toast(e.message, 8000); } finally { wzBusy = false; w.running = false; w.autoResume = false; w.phase = ""; save(); wzRender(); if (ok === "gate") notifyDone("Videolara bakmanız gerekiyor", "Bazı sahneler beklenen kaliteye ulaşmadı."); else if (ok) notifyDone("Reklam videosu hazır", "İzleyip indirebilirsiniz."); }
 }
 function wzRender() { if (["w1", "w2", "w3"].includes(step)) render(); }
 
@@ -1001,3 +1001,12 @@ function etaSec() { const w = W(), now = Date.now(); const ph = w.phase;
   if (ph === "edit") return Math.max(10, avgDur("edit") - (now - (w.editStart || now)) / 1000);
   return null; }
 function fmtEta(sec) { if (sec == null) return ""; if (sec < 60) return "≈ 1 dk'dan az kaldı"; const m = Math.round(sec / 60); return `≈ ${m} dk kaldı`; }
+
+/* ---------- sayfa yenilenince üretim kaldığı yerden devam eder ----------
+   Higgsfield işleri sunucuda sürer; iş numaraları projede saklıdır. Açık proje yarıda kalmış bir
+   üretim içeriyorsa beklemeye ve kalan adımlara (kontrol, montaj) otomatik devam edilir. */
+const resumedFor = new Set();
+setInterval(() => { if (typeof P === "undefined" || !P || wzBusy || !AUTH()) return; const w = P.wz; if (!w?.autoResume || resumedFor.has(P.id)) return; resumedFor.add(P.id);
+  if (w.autoResume === "videos") { w.shots.forEach(s => { if (!s.video) { s.error = null; s.interrupted = false; if (s.jobId) { s.resume = true; s.status = "video: devam ediyor"; } else { s.vtries = 0; s.status = "video: sırada"; } } });
+    w.resuming = true; toast("Video üretimi kaldığı yerden devam ediyor", 5000); runVideos(); }
+  else if (w.autoResume === "board") { w.shots.forEach(s => { if (!s.frame) { s.tries = 0; s.error = null; s.status = "sırada"; } }); toast("Storyboard kaldığı yerden devam ediyor", 5000); runBoard(); } }, 1500);
