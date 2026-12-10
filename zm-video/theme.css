@@ -96,3 +96,5 @@ a.bmlink{background:var(--or);color:var(--ink);border-radius:10px}
 main{padding-bottom:60px}
 .stsec{scroll-margin-top:104px}
 @media(max-width:800px){.brand img{height:44px}.top{height:auto;min-height:64px;flex-wrap:wrap}nav{top:0;height:auto}}
+/* Devam çubuğu sayfanın sonunda kalsın, kaydırınca takip etmesin */
+.gobar{position:static !important;bottom:auto !important;box-shadow:none !important;backdrop-filter:none;background:var(--card) !important;margin-top:8px}
