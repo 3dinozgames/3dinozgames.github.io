@@ -168,7 +168,7 @@ function askNotify() { try { if ("Notification" in window && Notification.permis
 
 /* ---------- hazır manken kütüphanesi ---------- */
 let MODEL_LIB = [];
-fetch("models/library.json?v=3").then(r => r.ok ? r.json() : []).then(j => { MODEL_LIB = j.filter(x => x.url); if (step === "w1") render(); }).catch(() => {});
+fetch("models/library.json?v=4").then(r => r.ok ? r.json() : []).then(j => { MODEL_LIB = j.filter(x => x.url); if (step === "w1") render(); }).catch(() => {});
 
 /* ---------- tek sayfa stüdyo ---------- */
 const est = () => { const w = W(); const n = w.shots.length || 4; const vm = MODELS.video[P.videoModel] || MODELS.video.seedance_2_5; return { video: n * 5 * vm.final, min: Math.max(4, Math.round(n * 1.5 + 2)) }; };
@@ -221,7 +221,7 @@ function panelModels(noToggle) {
   const libCard = x => `<button class="libcard ${picked.has(x.id) ? "on" : ""}" data-act="libPick" data-id="${x.id}"><img src="${x.url}" loading="lazy"><span>${esc(x.name)}</span>${picked.has(x.id) ? "<i>✓</i>" : ""}</button>`;
   return `${noToggle ? "" : `<div class="choice"><button data-act="useModels" data-v="false" class="${!P.useModels ? "on" : ""}"><b>Mankensiz</b><small>Sadece ürün çekimleri</small></button><button data-act="useModels" data-v="true" class="${P.useModels ? "on" : ""}"><b>Mankenli</b><small>Ürünü bir kişi kullansın / giysin</small></button></div>`}
   ${P.useModels ? `<label>Hazır mankenlerden seçin <span class="muted">(birden fazla seçebilirsiniz)</span></label>
-    ${MODEL_LIB.length ? `<div class="libgrid">${MODEL_LIB.map(libCard).join("")}</div>` : `<div class="muted small">Hazır mankenler yükleniyor…</div>`}
+    ${MODEL_LIB.length ? [["kadın", "Kadın"], ["erkek", "Erkek"]].map(([g, t]) => `<div class="libhead">${t} <span class="muted">(${MODEL_LIB.filter(x => x.gender === g).length})</span></div><div class="libgrid">${MODEL_LIB.filter(x => x.gender === g).map(libCard).join("")}</div>`).join("") : `<div class="muted small">Hazır mankenler yükleniyor…</div>`}
     <details style="margin-top:12px" ${custom.length ? "open" : ""}><summary>Kendi mankeninizi ekleyin (fotoğraf ya da tarif)</summary><div style="margin-top:10px">
       ${custom.length ? `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${custom.map(([m, i]) => `<div class="card" style="margin:0"><div class="row" style="flex-wrap:nowrap"><b>${esc(m.name || "Manken")}</b><div class="grow"></div><button class="sm danger" data-act="delItem" data-list="models" data-i="${i}">Sil</button></div>
         <div class="row" style="align-items:stretch;flex-wrap:nowrap;margin-top:8px"><label class="logobox" style="width:110px;height:160px">${m.sheet || m.photo ? `<img data-blob="${m.sheet || m.photo}">` : `<span class="small">+ Fotoğraf</span>`}<input type="file" hidden accept="image/*" data-file="modelPhoto" data-i="${i}"></label>
@@ -504,9 +504,9 @@ const ratioIcon = f => { const [w, h] = RATIO_ICON[f] || [13, 13]; return `<svg 
 
 VIEWS.w1 = () => { const q = Q(); const curQ = QUICK.find(([pk, ik]) => P.platform === pk && P.placement === ik);
   return stepHead("Birkaç soru", "Yanıtlarınıza göre sadece gereken adımlar açılır; diğerleri soldaki menüde kapalı görünür. Yanıtları istediğiniz zaman değiştirebilirsiniz.")
-  + `<div class="card qcard"><div class="qt"><span class="qn">Q.01</span>Reklam nerede yayınlanacak?</div><div class="chips">${QUICK.map(([pk, ik, t]) => { const f = PLATFORMS[pk].items.find(x => x[0] === ik)[2]; return `<button class="chip ${curQ && curQ[0] === pk && curQ[1] === ik ? "on" : ""}" data-act="setPlace" data-p="${pk}" data-i="${ik}">${PLAT_ICONS[pk] ? `<span class="plico" style="--ico:url(platform-icons/${pk}.png)"></span>` : ""}${t}<small>${ratioIcon(f)}${f}</small></button>`; }).join("")}</div>
+  + `<div class="card qcard"><div class="qt"><span class="qn">1</span>Reklam nerede yayınlanacak?</div><div class="chips">${QUICK.map(([pk, ik, t]) => { const f = PLATFORMS[pk].items.find(x => x[0] === ik)[2]; return `<button class="chip ${curQ && curQ[0] === pk && curQ[1] === ik ? "on" : ""}" data-act="setPlace" data-p="${pk}" data-i="${ik}">${PLAT_ICONS[pk] ? `<span class="plico" style="--ico:url(platform-icons/${pk}.png)"></span>` : ""}${t}<small>${ratioIcon(f)}${f}</small></button>`; }).join("")}</div>
     <div class="qt" style="margin-top:16px;font-size:15px">Video kaç saniye olsun?</div><div class="chips">${[10, 15, 20, 30].map(d => `<button class="chip ${P.duration == d ? "on" : ""}" data-act="setDur" data-v="${d}">${d} sn</button>`).join("")}</div></div>`
-  + `<div class="qgrid">` + QUESTIONS.map(([k, t, yes, no], i) => `<div class="card qcard"><div class="qt"><span class="qn">Q.0${i + 2}</span>${t}</div><div class="choice">
+  + `<div class="qgrid">` + QUESTIONS.map(([k, t, yes, no], i) => `<div class="card qcard"><div class="qt"><span class="qn">${i + 2}</span>${t}</div><div class="choice">
       <button data-act="qset" data-k="${k}" data-v="1" class="${q[k] === true ? "on" : ""}"><b>${yes[0]}</b><small>${yes[1]}</small></button>
       <button data-act="qset" data-k="${k}" data-v="0" class="${q[k] === false ? "on" : ""}"><b>${no[0]}</b><small>${no[1]}</small></button></div></div>`).join("") + `</div>`
   + (qDone() ? "" : `<div class="small muted" style="margin:-4px 0 12px">Devam etmek için tüm soruları yanıtlayın.</div>`) + navBar("w1", qDone()); };

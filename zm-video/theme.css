@@ -153,3 +153,4 @@ textarea{min-height:70px}
 .plico{width:16px;height:16px;flex:none;background:#fff;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
 .chip.on .plico{background:var(--ink)}
 .chip small{display:inline-flex;align-items:center;gap:4px}.chip small svg{width:14px;height:13px}
+.libhead{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--tx);margin:12px 0 6px}
