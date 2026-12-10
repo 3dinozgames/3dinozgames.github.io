@@ -57,7 +57,7 @@ async function planStoryboard() {
   if (!prods.length) throw new Error("En az bir ürün fotoğrafı yükleyin.");
   if (!(w.brief || "").trim()) throw new Error("Reklamı birkaç cümleyle tarif edin.");
   const content = [];
-  for (const [i, p] of prods.entries()) { content.push({ type: "text", text: `Product ${i}: ${p.name || "product"}` }); for (const b of (p.imgs?.length ? p.imgs : [p.img]).slice(0, 2)) content.push(imgPart(await blobB64(b))); }
+  for (const [i, p] of prods.entries()) { content.push({ type: "text", text: `Product ${i}: ${p.name || "product"}${p.desc ? ` — client description: ${p.desc}` : ""} (${Math.min(4, p.imgs?.length || 1)} photos of the same product)` }); for (const b of (p.imgs?.length ? p.imgs : [p.img]).slice(0, 4)) content.push(imgPart(await blobB64(b))); }
   if (P.useModels) for (const [i, m] of P.models.entries()) { const o = outfitFor(m.id); const op = o && byId(P.products, o.productId);
     content.push({ type: "text", text: `Person ${i}: ${m.name || ""} ${m.desc || ""}. Outfit (locked for every shot): ${outfitText(o) || (o?.desc || "as in outfit photo") + (op ? `, wearing product \"${op.name}\"` : "")}` });
     if (m.sheet || m.photo) content.push(imgPart(await blobB64(m.sheet || m.photo))); if (o?.img) content.push(imgPart(await blobB64(o.img))); }
@@ -560,3 +560,52 @@ render = function () { if (P) { inferQ(P); const s = stepList().find(x => x.k ==
 (function () { const iv = setInterval(() => { if (typeof projects !== "undefined" && projects.length) { clearInterval(iv); for (const p of projects) if (inferQ(p)) DB.put("projects", p.id, p); render(); } }, 450); })();
 DEMO_HELP.w1 = ["Örnek proje", "Gerçek girdilerle bu panelde üretilmiş bir reklam. Soldaki menüden adımları gezebilirsiniz; video adımında sonucu görürsünüz. Kendi reklamınız için \"Bu örnekten kendi projemi başlat\"a basın."];
 DEMO_HELP.w3 = ["Sonuç", "Bu örnek projenin bitmiş reklamı. Soldaki menüden diğer adımlara bakabilirsiniz."];
+
+/* ---------- ürün kartları: çoklu fotoğraf, ad, açıklama, linkten doldurma ---------- */
+let prodBusy = null, activeProd = 0;
+const newProd = () => ({ id: uid(), name: "", desc: "", img: null, imgs: [], cutout: null, claims: [] });
+function prodCard(p, i) { const imgs = p.imgs?.length ? p.imgs : (p.img ? [p.img] : []);
+  return `<div class="card pcard2" data-pdrop="${i}" data-pfocus="${i}">
+    <div class="row" style="flex-wrap:nowrap"><div class="qt" style="margin:0"><span class="qn">${i + 1}</span>${esc(p.name || "Ürün " + (i + 1))}</div><div class="grow"></div>${P.products.length > 1 ? `<button class="sm danger" data-act="wzDelProd" data-i="${i}">Ürünü kaldır</button>` : ""}</div>
+    <div class="plink"><input type="text" id="plink${i}" placeholder="Ürün sayfasının linkini yapıştırın — fotoğraflar ve ad otomatik gelsin"><button class="sm" data-act="prodLink" data-i="${i}" ${prodBusy !== null ? "disabled" : ""}>${prodBusy === i ? "Alınıyor…" : "Linkten doldur"}</button></div>
+    <div class="pbody2">
+      <div class="pgal">${imgs.length ? `<div class="pmain"><img data-blob="${imgs[0]}"></div>` : ""}
+        <div class="pthumbs">${imgs.map((b, j) => `<div class="sthumb ${j === 0 ? "main" : ""}"><img data-blob="${b}" data-act="prodMain" data-i="${i}" data-j="${j}" title="Ana fotoğraf yap"><a data-act="rmAngle" data-i="${i}" data-j="${j}">×</a></div>`).join("")}
+          <label class="addph ${imgs.length ? "" : "big"}">${imgs.length ? "+" : `<b style="font-size:30px;color:var(--or)">+</b><br>Fotoğrafları seçin<br><span class="small muted">ya da buraya sürükleyin · Cmd+V</span>`}<input type="file" hidden multiple accept="image/*" data-file="slotProduct" data-i="${i}"></label></div>
+        ${imgs.length ? `<div class="small muted">${imgs.length} fotoğraf · ilki ana fotoğraf (başka birine tıklayıp ana yapabilirsiniz)</div>` : ""}</div>
+      <div class="pfields"><label style="margin-top:0">Ürün adı</label>${inp(`products.${i}.name`, p.name, "ör. Lumberjack Flake Hi bot")}
+        <label>Açıklama <span class="muted">(isteğe bağlı)</span></label><textarea data-bind="products.${i}.desc" style="min-height:96px" placeholder="Malzeme, renk, öne çıkan özellikler… ör. su geçirmez soft shell kumaş, kaymaz taban">${esc(p.desc || "")}</textarea></div>
+    </div></div>`; }
+VIEWS.s_prod = () => { const w = W(); if (!P.products.length) { P.products.push(newProd()); save(); }
+  return stepHead("Ürün ve tarif", "Ürünü fotoğraflarıyla ekleyin ya da ürün sayfasının linkini yapıştırın. Bir ürünün birden fazla fotoğrafı olabilir.")
+  + P.products.map(prodCard).join("") + `<button class="ghost" data-act="wzAddProd" style="margin:-4px 0 18px">+ Başka ürün ekle</button>`
+  + `<div class="card"><div class="qt">Reklamı anlatın</div>
+    <textarea id="wzBrief" style="min-height:110px" placeholder="Nerede geçsin, nasıl bir hava olsun, ürünün hangi özelliği öne çıksın? Birkaç cümle yeterli.">${esc(w.brief || "")}</textarea>
+    <div class="row small" style="margin-top:6px"><span class="muted">Örnek:</span>${EX_BRIEFS.map(([t], k) => `<button class="sm ghost" data-act="wzEx" data-i="${k}">${t}</button>`).join("")}</div>
+    <div class="grid" style="margin-top:6px"><div><label>Marka <span class="muted">(boşsa yapay zekâ üründen okur)</span></label>${inp("brand", P.brand, "ör. Lumberjack")}</div><div><label>Proje adı</label>${inp("name", P.name)}</div></div>
+    <div class="small muted" style="margin-top:10px">Videodaki rozet yazıları (ör. "Su geçirmez") tarif ve ürün açıklamasından otomatik çıkarılır; storyboard'da düzeltebilirsiniz.</div></div>
+  <div id="wzCheck" class="small" style="margin:-4px 0 10px">${checkHTML()}</div>` + navBar("s_prod", prodDone()); };
+async function prodFromLink(i, url) { url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; } if (!S.token) return askKey();
+  prodBusy = i; render(); const p = P.products[i];
+  try { let j = await grab(url); let added = 0;
+    if (j.blob) { p.imgs ||= []; p.imgs.push(await putBlob(j.blob)); added = 1; }
+    else { if (j.title && !p.name) p.name = j.title.replace(/\s*[|\-–].*$/, "").trim() || j.title; p.link = url;
+      for (const u of (j.images || []).slice(0, 6)) { try { const g = await grab(u); if (g.blob && g.blob.size > 3000) { p.imgs ||= []; p.imgs.push(await putBlob(g.blob)); added++; } } catch { } }
+      if (!added && !j.title) throw new Error("Bu sayfadan ürün bilgisi alınamadı (site engelliyor olabilir)."); }
+    p.img = p.imgs?.[0] || null; p.cutout = null; save();
+    toast(added ? `${added} fotoğraf${j.title ? " ve ürün adı" : ""} eklendi` : "Ürün adı alındı ama fotoğraf alınamadı — fotoğrafları yükleyin ya da kopyalayıp Cmd+V yapın.", 6000); }
+  catch (e) { toast(e.message + " Fotoğrafları kendiniz yükleyebilir ya da kopyalayıp Cmd+V yapabilirsiniz.", 8000); }
+  finally { prodBusy = null; render(); } }
+Object.assign(ACTS, {
+  prodLink: el => prodFromLink(+el.dataset.i, $(`#plink${el.dataset.i}`)?.value),
+  prodMain: el => { const p = P.products[+el.dataset.i]; const j = +el.dataset.j; if (!p.imgs?.length || !j) return; const [b] = p.imgs.splice(j, 1); p.imgs.unshift(b); p.img = b; p.cutout = null; save(); render(); },
+  wzAddProd: () => { P.products.push(newProd()); activeProd = P.products.length - 1; save(); render(); },
+});
+document.addEventListener("click", e => { const c = e.target.closest?.("[data-pfocus]"); if (c) activeProd = +c.dataset.pfocus; }, true);
+document.addEventListener("paste", e => { if (step !== "s_prod" || !P) return; const t = e.target;
+  const it = [...(e.clipboardData?.items || [])].filter(x => x.type.startsWith("image/"));
+  if (it.length) { e.preventDefault(); const i = Math.min(activeProd, P.products.length - 1); (async () => { const p = P.products[i]; p.imgs ||= p.img ? [p.img] : []; for (const x of it) p.imgs.push(await putBlob(x.getAsFile())); p.img = p.imgs[0]; save(); render(); })(); return; }
+  const txt = (e.clipboardData?.getData("text") || "").trim();
+  if (/^https?:\/\//.test(txt) && !(t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && !/^plink/.test(t.id)))) { e.preventDefault(); const i = /^plink/.test(t.id) ? +t.id.slice(5) : Math.min(activeProd, P.products.length - 1); prodFromLink(i, txt); } });
+document.addEventListener("drop", e => { const z = e.target.closest?.("[data-pdrop]"); if (!z || step !== "s_prod") return; if ([...e.dataTransfer.files].some(f => f.type.startsWith("image/"))) return;
+  const u = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain") || "").split("\n")[0].trim(); if (/^https?:\/\//.test(u)) { e.preventDefault(); e.stopImmediatePropagation(); prodFromLink(+z.dataset.pdrop, u); } }, true);
