@@ -121,33 +121,34 @@ let P = null, projects = [];
 let saveT;
 function save() { if (!P) return; P.updated = Date.now(); clearTimeout(saveT); const p = P; saveT = setTimeout(() => DB.put("projects", p.id, p), 300); }
 /* ---------- Demo proje: paneli anlatmak ve denemek için her zaman listede ---------- */
-const CDN = "https://d2ol7oe51mr4n9.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/";
-const DEMO_ASSETS = { boot: "demo/flakehi.jpg", logo: "logo.png", frame1: CDN + "5d5e2892-8d27-4043-8a74-18d1efee50ec.png", frame2: CDN + "c87d74cd-3f51-4c24-9951-652ce88c1802.png", sample: CDN + "5b3e5242-f73a-41e5-be61-6b0c498330b1.mp4" };
-async function fetchBlobSafe(u) { try { const r = await fetch(u); if (!r.ok) return null; return await putBlob(await r.blob()); } catch { return null; } }
-async function buildDemo(id) {
-  const [boot, logo, f1, f2, sample] = await Promise.all(Object.values(DEMO_ASSETS).map(fetchBlobSafe));
-  const p = newProject("DEMO · Lumberjack kış botu"); if (id) p.id = id;
-  Object.assign(p, { isDemo: true, brand: "Lumberjack", platform: "instagram", placement: "reels", format: "9:16", duration: 15, useModels: false,
-    setting: "snowy pine forest at golden hour, light snowfall, fresh snow on fallen logs",
-    logo, logoInfo: logo ? { transparent: true, w: 600, h: 295 } : null, logoPos: "tr", logoSize: 22,
-    endText: "Kış koleksiyonu Instreet'te", legal: "Yapay zeka ile üretilmiştir. Ürünler renk, beden ve stok adedi olarak farklılık gösterebilir." });
+/* demo/demo.json: gerçek girdilerle baştan sona üretilmiş örnek projenin dosyaları */
+async function fetchBlobSafe(u) { if (!u) return null; try { const r = await fetch(u); if (!r.ok) return null; return await putBlob(await r.blob()); } catch { return null; } }
+async function demoManifest() { try { const r = await fetch("demo/demo.json?t=" + Date.now()); return r.ok ? await r.json() : null; } catch { return null; } }
+async function buildDemo(id, mf) {
+  mf ||= await demoManifest(); if (!mf) throw new Error("Demo dosyası yüklenemedi");
+  const A = mf.assets; const get = u => fetchBlobSafe(u);
+  const [boot, logo, logo2, music, final] = await Promise.all([A.boot, A.logo, A.logo2, A.music, A.final].map(get));
+  const frames = await Promise.all((A.frames || []).map(get)); const takes = await Promise.all((A.takes || []).map(get));
+  const p = newProject(mf.name); if (id) p.id = id;
+  Object.assign(p, { isDemo: true, demoVersion: mf.version, brand: mf.brand, platform: "instagram", placement: "reels", format: "9:16", duration: mf.duration, useModels: false,
+    setting: mf.setting, logo, logoInfo: logo ? { transparent: true, w: 132, h: 95 } : null, logo2, logo2Info: logo2 ? { transparent: true, w: 292, h: 84 } : null,
+    logoPos: "tr", logoSize: 18, music, endText: mf.endText, legal: mf.legal, boardApproved: !!mf.approved, approvedAt: Date.now() });
   const prodId = uid();
-  p.products = [{ id: prodId, name: "Lumberjack Flake Hi bot", desc: "black soft-shell high-top hiking boot, black laces with yellow flecks, yellow LUMBERJACK maple-leaf badge on the tongue, grey midsole with yellow insert, black lug outsole",
-    img: boot, imgs: boot ? [boot] : [], cutout: null, claims: [{ text: "Su geçirmez", verified: true }, { text: "Soft shell kumaş", verified: true }] }];
-  const mk = (move, dur, action, claim, frame, src) => ({ id: uid(), productId: prodId, modelIds: [], move, dur, action, claim, takes: [], genDur: 5, startFrame: frame, frameSource: frame ? src : undefined });
-  p.shots = [
-    mk("low", 3.5, "the boot stands on a snow-covered log, snowflakes drift slowly past the camera", "", f1, "demo · Grok Image 2"),
-    mk("orbit", 3, "camera circles the boot, low golden sunlight glints on the yellow details", "Su geçirmez", f2, "demo · Qwen Image 3"),
-    mk("macro", 3, "macro close-up gliding along the laces and the yellow LUMBERJACK badge", "Soft shell kumaş", null),
-    mk("push", 3.5, "the boot steps down into fresh snow, powder puffs up around the sole", "", null),
-  ];
-  if (sample) p.exports = [{ id: uid(), blob: sample, fmt: "9:16", W: 1080, H: 1920, t: Date.now(), note: "Örnek sonuç: Lumberjack kış reklamı" }];
-  p.created = p.updated = Date.now() - 1000; // listede kendi yerinde dursun
+  p.products = [{ id: prodId, name: mf.product.name, desc: mf.product.desc, img: boot, imgs: boot ? [boot] : [], cutout: null, claims: mf.product.claims.map(c => ({ ...c })) }];
+  p.shots = mf.shots.map((s, k) => { const t = takes[k] ? { id: uid(), mode: "final", status: "hazır", blob: takes[k], len: s.takeLen || 5, t: Date.now() } : null;
+    return { id: uid(), productId: prodId, modelIds: [], move: s.move, dur: s.dur, action: s.action, claim: s.claim || "", genDur: 5, trimIn: s.trimIn || 0,
+      startFrame: frames[k] || null, frameSource: frames[k] ? mf.frameSource : undefined, takes: t ? [t] : [], chosen: t?.id || null }; });
+  p.exports = final ? [{ id: uid(), blob: final, fmt: "9:16", W: 1080, H: 1920, t: Date.now(), note: mf.finalNote }] : [];
+  p.costs = (mf.costs || []).map(c => ({ ...c, t: Date.now() }));
+  p.created = p.updated = Date.now() - 1000;
   await DB.put("projects", p.id, p); return p;
 }
 async function ensureDemo() {
-  if (projects.some(p => p.isDemo)) return;
-  const p = await buildDemo(); projects.push(p); if (!P) P = p;
+  const mf = await demoManifest(); if (!mf) return;
+  const old = projects.find(p => p.isDemo);
+  if (old && old.demoVersion === mf.version) return;
+  const p = await buildDemo(old?.id, mf);
+  projects = old ? projects.map(x => x.id === p.id ? p : x) : [...projects, p]; if (!P || P.id === p.id) P = p;
 }
 async function loadProjects() {
   const keys = await DB.keys("projects");
@@ -396,9 +397,9 @@ const DEMO_HELP = {
   proj: ["Proje", "Reklamın temel ayarları. Demo, Instagram Reels için dikey 9:16 ve 15 saniyelik bir Lumberjack reklamı olarak hazır. Platform seçerek boyutu, logo bölümünde de logonun yerini ve boyutunu deneyebilirsiniz; önizleme anında değişir."],
   products: ["Ürünler", "Reklamdaki ürünler. Demoda tek ürün var: Lumberjack Flake Hi bot. Kutucuğa tıklayıp başka açılardan fotoğraf ekleyebilirsiniz. Altındaki iddialar (Su geçirmez, Soft shell kumaş) doğrulandı olarak işaretli; videoda sadece doğrulanmış iddialar yazı olarak çıkabilir."],
   refs: ["Referans videolar", "Beğendiğiniz bir reklam videosunu yüklerseniz panel onu sahnelere ayırır. Her sahneye kamera hareketini seçip Storyboard'a gönderirsiniz; video modeli o kamera hareketini kopyalar. Demoda bu adım boş, kendi referansınızı yükleyerek deneyebilirsiniz."],
-  board: ["Storyboard", "Videonun planı: 4 sahne, her birinde ürün, kamera hareketi, süre ve ekran yazısı. İlk iki sahnenin başlangıç karesi hazır. 3. ve 4. sahnede '🍌 Higgsfield'da üret' butonunu deneyin. Her şey tamam olunca 'Storyboard'u onayla'ya basın; video üretimi ancak onaydan sonra açılır."],
-  prod: ["Üretim", "Her sahne için önce ucuz taslak (480p) üretip hareketi kontrol edin, beğendiğinizi Final (1080p) olarak üretin. Bu adım Higgsfield API bakiyenizden harcar; demoda denerken tek bir sahneyle başlayın."],
-  edit: ["Kurgu & format", "Seçilen çekimler logo, iddia yazıları, alt bilgi ve kapanış kartıyla birleştirilip tek video olarak çıkar. Formatı değiştirip (9:16 → 1:1 → 16:9) her sahnenin kadrajını kaydırabilirsiniz. Altta örnek sonuç olarak bitmiş Lumberjack reklamı duruyor."],
+  board: ["Storyboard", "Videonun planı: 4 sahne, her birinde ürün, kamera hareketi, süre ve ekran yazısı. Dört başlangıç karesi de '🍌 Higgsfield'da üret' yoluyla Nano Banana Pro ile, gerçek bot fotoğrafından üretildi. Storyboard onaylı; bir şeyi değiştirirseniz onay kalkar ve yeniden onaylamanız gerekir."],
+  prod: ["Üretim", "Her sahnenin videosu bu panelden, Seedance 2.5 ile başlangıç karesinden üretildi (1080p). Çekimin altındaki kaydırıcıyla sahnenin hangi saniyeden başlayacağını seçersiniz. Yeni çekim üretmek Higgsfield API bakiyenizden harcar; taslak (480p) ile başlamak ucuzdur."],
+  edit: ["Kurgu & format", "Seçilen çekimler Lumberjack logosu, iddia yazıları, alt bilgi, müzik ve Instreet kapanış kartıyla birleştirilip tek video olarak çıkar. Alttaki video bu panelin kurgu motoruyla çıkarılan gerçek sonuç. Formatı 1:1 ya da 16:9 yapıp 'Videoyu oluştur'a basarak aynı reklamın diğer boyutlarını deneyebilirsiniz."],
   cost: ["Maliyet", "Bu projede yapılan üretimlerin tahmini maliyeti burada birikir."],
 };
 function demoBanner() {
