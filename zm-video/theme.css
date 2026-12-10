@@ -334,3 +334,4 @@ button.mainon{background:var(--or);color:#0B0B0B;border-color:var(--or)}
 .card.stale{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-color:#ffd27a66;background:#ffd27a0d;margin-bottom:12px}
 .card.stale b{color:#ffd27a}
 button.danger.ghost{color:#ff8a7a!important;border-color:#ff8a7a55!important}
+.pg-eta{margin-left:10px;font-weight:700;color:var(--or);font-size:14px}

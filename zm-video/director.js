@@ -92,7 +92,7 @@ const fidelity = " Keep the product's shape, materials, colors, stitching, logo 
 async function makeFrame(ws, render) {
   const refs = shotRefs(ws); let prompt = ws.framePrompt; let best = null;
   for (let k = ws.tries; k < MAX_FRAME_TRIES; k++) {
-    ws.tries = k + 1; ws.status = k ? `kare yeniden üretiliyor (${k + 1}/${MAX_FRAME_TRIES})` : "kare üretiliyor"; save(); render();
+    ws.tries = k + 1; ws.fStart = Date.now(); ws.status = k ? `kare yeniden üretiliyor (${k + 1}/${MAX_FRAME_TRIES})` : "kare üretiliyor"; save(); render();
     const ppl = (ws.people || []).map(mid => { const m = byId(P.models, mid); const o = outfitFor(mid); return m ? `${m.name || "person"} (${m.desc || "as in reference"}) wearing ${outfitText(o) || o?.desc || "the outfit in the reference"}` : ""; }).filter(Boolean).join("; ");
     const fid = await genImage(`${ASPECT_EN[P.format]} opening frame of a video ad. ${prompt}${ppl ? ` People: ${ppl}; same face, body and outfit as their reference images.` : ""}${fidelity}`, refs, P.format, `Sahne: ${ws.title} kare`);
     ws.status = "kare kontrol ediliyor"; save(); render();
@@ -101,6 +101,7 @@ async function makeFrame(ws, render) {
     content.push({ type: "text", text: `Review it like a strict ad director. Check: product identical to reference (shape, colors, logo, printed text legible and correct), composition fits ${P.format}, product large and clear, photoreal, no added text or artifacts, nothing glowing. The opening pose must be physically plausible for the motion that follows${W().interp ? ` (client direction: ${W().interp.text})` : ""}: e.g. shoes meant to walk or run must be in a real mid-stride contact pose, not floating or side by side in the air — score at most 4 if not. Return ONLY JSON {"score":0-10,"ok":true|false,"issues":"TR short","better_prompt":"EN improved frame prompt if not ok"}` });
     let rv; try { rv = await claudeJSON(content, { system: DIRECTOR_RULES, maxTokens: 1800 }); } catch { rv = { score: 6, ok: true, issues: "" }; }
     if (!best || rv.score > best.score) best = { fid, score: rv.score, issues: rv.issues };
+    recordDur("f", Date.now() - ws.fStart);
     wlog(`${ws.title}: kare puanı ${rv.score}/10${rv.ok ? "" : " — " + (rv.issues || "")}`);
     if (rv.ok && rv.score >= 7) break;
     if (rv.better_prompt) prompt = rv.better_prompt;
@@ -116,7 +117,7 @@ async function makeVideo(ws, rerender) {
     try { const r = await claudeJSON([{ type: "text", text: `Shot: "${ws.title}". Current motion prompt (EN): ${motion}\nThe client watched the previous video and wrote (TR): "${note}"\nRewrite the motion prompt so the new video fixes exactly these points while keeping the shot's intent and product fidelity. Return ONLY JSON {"motion":"EN motion prompt"}` }], { system: DIRECTOR_RULES, maxTokens: 1500 }); if (r.motion) motion = r.motion; }
     catch { motion += ` Client feedback to fix: ${note}.`; } wlog(`${ws.title}: notunuzla yeniden üretiliyor — "${note}"`); }
   for (let k = ws.resume && ws.jobId ? Math.max(0, (ws.vtries || 1) - 1) : ws.vtries || 0; k < MAX_VIDEO_TRIES; k++) {
-    ws.vtries = k + 1; ws.status = k ? "video yeniden üretiliyor" : "video üretiliyor"; save(); rerender();
+    ws.vtries = k + 1; ws.vStart = Date.now(); ws.status = k ? "video yeniden üretiliyor" : "video üretiliyor"; save(); rerender();
     const startUrl = await uploadBlob(ws.frame); const vm = MODELS.video[P.videoModel] || MODELS.video.seedance_2_5;
     const prompt = `${ASPECT_EN[P.format]} commercial shot. Camera: ${MOVE_EN[ws.move]}. ${motion} Setting: ${P.setting}.${fidelity} Realistic physics, smooth natural motion.`;
     let id = k === (ws.vtries - 1) && ws.jobId && ws.resume ? ws.jobId : null; ws.resume = false;
@@ -135,6 +136,7 @@ async function makeVideo(ws, rerender) {
     const start = clamp(+rv.start || 0, 0, Math.max(0, duration - ws.dur - 0.05));
     if (!best || rv.score > best.score) best = { blob, duration, score: rv.score, start, issues: rv.issues };
     wlog(`${ws.title}: video puanı ${rv.score}/10${rv.ok ? "" : " — " + (rv.issues || "")}`);
+    recordDur("v", Date.now() - ws.vStart);
     if (rv.ok && rv.score >= 7) break;
     if (rv.better_motion) motion = rv.better_motion;
   }
@@ -163,9 +165,9 @@ async function runVideos() {
     const weak = w.shots.filter(s => s.videoChecked === false || (s.videoScore ?? 10) < 7);
     if (weak.length && !w.forceEdit) { w.gate = weak.map(s => s.id); wlog(`${weak.length} sahne beklenen kaliteye ulaşmadı — montaj sizin kararınızı bekliyor`); ok = "gate"; return; }
     w.gate = null; w.forceEdit = false;
-    syncShots(); wlog("Montaj yapılıyor (Kampanya şablonu)…"); w.status = "montaj"; w.phase = "edit"; wzRender();
+    syncShots(); wlog("Montaj yapılıyor (Kampanya şablonu)…"); w.status = "montaj"; w.phase = "edit"; w.editStart = Date.now(); wzRender();
     P.editStyle ||= "campaign"; const id = await exportVideo(P.format, 1, m => { w.status = m; const el = document.getElementById("wzstat"); if (el) el.textContent = m; });
-    w.final = id; w.status = ""; wlog(w.shots.every(s => s.videoChecked) ? "Reklam hazır ✓" : "Reklam hazır — kontrol edilemeyen sahneler var, lütfen izleyin"); ok = true; }
+    w.final = id; w.status = ""; recordDur("edit", Date.now() - w.editStart); wlog(w.shots.every(s => s.videoChecked) ? "Reklam hazır ✓" : "Reklam hazır — kontrol edilemeyen sahneler var, lütfen izleyin"); ok = true; }
   catch (e) { wlog("Hata: " + e.message); toast(e.message, 8000); } finally { wzBusy = false; w.running = false; w.phase = ""; save(); wzRender(); if (ok === "gate") notifyDone("Videolara bakmanız gerekiyor", "Bazı sahneler beklenen kaliteye ulaşmadı."); else if (ok) notifyDone("Reklam videosu hazır", "İzleyip indirebilirsiniz."); }
 }
 function wzRender() { if (["w1", "w2", "w3"].includes(step)) render(); }
@@ -270,8 +272,8 @@ function progressHTML() { const w = W(); if (!w.running && !wzBusy) return ""; c
   const cur = Math.max(0, phases.map(p => p[0]).indexOf(w.phase)); const inner = { plan: 0.5, frames: fr / n, videos: vd / n, edit: 0.5 }[phases[cur][0]] || 0;
   const pct = Math.min(99, Math.round(phases.slice(0, cur).reduce((a, p) => a + p[2], 0) + phases[cur][2] * inner));
   const label = { plan: "Yönetmen planı yazıyor", frames: `Kareler çiziliyor · ${fr}/${w.shots.length}`, videos: `Videolar üretiliyor · ${vd}/${w.shots.length}`, edit: "Montaj yapılıyor" }[phases[cur][0]];
-  const el = Math.round((Date.now() - (w.startedAt || Date.now())) / 1000);
-  return `<div class="progcard"><div class="pg-top"><span class="pg-dot"></span><b>${label}</b><span class="pg-pct">%${pct}</span><div class="grow"></div><span class="pg-time" title="Sekmeyi açık bırakın; bitince sesli ve bildirimle haber verilir.">${Math.floor(el / 60)}:${String(el % 60).padStart(2, "0")} · bitince haber verilir</span></div>
+  const el = Math.round((Date.now() - (w.startedAt || Date.now())) / 1000); const eta = etaSec();
+  return `<div class="progcard"><div class="pg-top"><span class="pg-dot"></span><b>${label}</b><span class="pg-pct">%${pct}</span><span class="pg-eta">${fmtEta(eta)}</span><div class="grow"></div><span class="pg-time" title="Sekmeyi açık bırakın; bitince sesli ve bildirimle haber verilir.">geçen ${Math.floor(el / 60)}:${String(el % 60).padStart(2, "0")} · bitince haber verilir</span></div>
     <div class="pg-bar"><i style="width:${pct}%"></i></div>
     <div class="pg-steps">${phases.map(([k, t], i) => `<span class="${i < cur ? "done" : i === cur ? "now" : ""}">${i < cur ? "✓" : "●"} ${t}</span>`).join("")}</div></div>`; }
 /* yükleniyor animasyonu: beyaz kalemle çizilen yeşil çöp adam */
@@ -342,7 +344,7 @@ function secVideo() { const w = W(); const fin = w.final || (P.isDemo ? P.export
   ${w.gate?.length && !wzBusy && !fin ? `<div class="card gatecard"><h3 style="margin:0 0 6px;color:#ffd27a">${w.gate.length} sahne onayınızı bekliyor</h3><p class="muted small" style="margin:0 0 10px">Bu yüzden montajı otomatik yapmadım. Aşağıda sorunlu sahneleri izleyin: beğenmediğinizi notla yeniden üretin ya da yine de montajlayın.</p>
     ${w.shots.map((s, i) => w.gate.includes(s.id) ? `<div class="small" style="margin:4px 0"><b>${i + 1}. ${esc(s.title)}</b> — ${s.videoChecked === false ? "otomatik kontrol edilemedi, lütfen izleyin" : `${s.videoScore}/10${s.videoIssues ? ": " + esc(s.videoIssues) : ""}`}</div>` : "").join("")}
     <div class="row" style="margin-top:10px"><button class="ghost" data-act="wzForceEdit">Yine de montajla</button></div></div>` : ""}
-  <details class="wzdet" id="vdet" ${!fin || vDetOpen || vRedo != null || W().gate?.length ? "open" : ""}><summary>Sahne videoları</summary><div class="sbgrid" style="margin-top:10px;--ar:${(P.format || "9:16").replace(":", " / ")}">${w.shots.map((s, i) => `<div class="card sbcard ${(s.video && s.videoChecked === false && !w.userOK && !demo) || w.gate?.includes(s.id) ? "unchk" : ""}"><div class="sbimg">${s.video ? `<video data-blob="${s.video}" data-poster="${s.frame || ""}" muted loop playsinline controls></video>` : wzBusy && !s.error ? drawLoader(esc(s.status || "video üretiliyor"), "camera") : s.frame ? `<img data-blob="${s.frame}">` : ""}</div>
+  <details class="wzdet" id="vdet" ${!fin || vDetOpen || vRedo != null || W().gate?.length ? "open" : ""}><summary>Sahne videoları</summary><div class="sbgrid" style="margin-top:10px;--ar:${(P.format || "9:16").replace(":", " / ")}">${w.shots.map((s, i) => `<div class="card sbcard ${(s.video && s.videoChecked === false && !w.userOK && !demo) || w.gate?.includes(s.id) ? "unchk" : ""}"><div class="sbimg">${s.video ? `<video data-blob="${s.video}" data-poster="${s.frame || ""}" muted loop playsinline controls></video>` : wzBusy && !s.error ? drawLoader(esc(s.status || "video üretiliyor") + (shotEta(s) ? ` · ${fmtEta(shotEta(s)).replace("kaldı", "")}` : ""), "camera") : s.frame ? `<img data-blob="${s.frame}">` : ""}</div>
     <div class="row" style="flex-wrap:nowrap;margin-top:8px"><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div>${s.video ? (s.videoChecked === false && !demo ? `<span class="tag warn">kontrol edilemedi</span>` : `<span class="tag ok">hazır</span>`) : `<span class="tag">${esc(s.status || "bekliyor")}</span>`}</div>
     ${s.videoIssues ? `<div class="small" style="color:#ffb38a">${esc(s.videoIssues)}</div>` : ""}${s.lastNote && s.video ? `<div class="small muted">Son notunuz: ${esc(s.lastNote)}</div>` : ""}
     ${s.video && !wzBusy && !demo ? (vRedo === i ? `<div class="redobox"><textarea id="redoNote" rows="3" placeholder="Beğenmediğiniz yerleri yazın (isteğe bağlı): ör. ayakkabının logosu bozuluyor, kamera çok hızlı, sondaki el garip duruyor…"></textarea><div class="row" style="margin-top:6px"><button class="sm" data-act="wzRedoGo" data-i="${i}">Bu notla yeniden üret</button><button class="sm ghost" data-act="wzRedoX">Vazgeç</button></div></div>` : `<button class="sm ghost" data-act="wzRedo" data-i="${i}" style="margin-top:6px">↻ Yeniden üret</button>`) : ""}
@@ -984,3 +986,18 @@ Object.assign(ACTS, {
     if (w.shots.length && !confirm("Mevcut storyboard silinip yeni promptla baştan oluşturulsun mu?")) return; if (!AUTH()) return askKey();
     clearBoard(); askNotify(); step = "w2"; runBoard(); render(); },
 });
+
+/* ---------- kalan süre tahmini: gerçek sürelerden öğrenir ---------- */
+const DUR_DEF = { v: 200, f: 45, plan: 35, edit: 45 };
+function avgDur(k) { try { const v = JSON.parse(localStorage.getItem("zm-dur") || "{}")[k]; return v > 0 ? v : DUR_DEF[k]; } catch { return DUR_DEF[k]; } }
+function recordDur(k, ms) { const sec = ms / 1000; if (!(sec > 3 && sec < 1800)) return; try { const o = JSON.parse(localStorage.getItem("zm-dur") || "{}"); o[k] = o[k] ? o[k] * 0.7 + sec * 0.3 : sec; localStorage.setItem("zm-dur", JSON.stringify(o)); } catch { } }
+function shotEta(s) { if (s.video) return 0; const d = avgDur("v"); if (!s.vStart || !/video/.test(s.status || "") || /sırada|queued/.test(s.status || "")) return null; return Math.max(15, d - (Date.now() - s.vStart) / 1000); }
+function etaSec() { const w = W(), now = Date.now(); const ph = w.phase;
+  const left = (items, d, par, startKey, done) => { const run = items.filter(s => !done(s) && s[startKey] && (now - s[startKey]) / 1000 < d * 3); const queued = items.filter(s => !done(s)).length - run.length;
+    const runLeft = run.length ? Math.max(...run.map(s => Math.max(10, d - (now - s[startKey]) / 1000))) : 0; return runLeft + Math.ceil(Math.max(0, queued) / par) * d; };
+  if (ph === "plan") return Math.max(10, avgDur("plan") - (now - (w.startedAt || now)) / 1000) + Math.ceil(3 / 3) * avgDur("f");
+  if (ph === "frames") return left(w.shots, avgDur("f"), 3, "fStart", s => !!s.frame);
+  if (ph === "videos") return left(w.shots, avgDur("v"), 4, "vStart", s => !!s.video) + avgDur("edit");
+  if (ph === "edit") return Math.max(10, avgDur("edit") - (now - (w.editStart || now)) / 1000);
+  return null; }
+function fmtEta(sec) { if (sec == null) return ""; if (sec < 60) return "≈ 1 dk'dan az kaldı"; const m = Math.round(sec / 60); return `≈ ${m} dk kaldı`; }
