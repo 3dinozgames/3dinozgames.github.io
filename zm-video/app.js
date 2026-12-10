@@ -371,7 +371,7 @@ async function exportVideo(fmt, scale, onProg) {
   if (P.music) {
     onProg("Müzik ekleniyor…"); await writeBlob("music", P.music);
     const total = shots.reduce((a, s) => a + +s.dur, 0) + (P.logo || P.endText ? 2 : 0);
-    await ffRun(["-i", "cat.mp4", "-i", "music", "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", `afade=t=out:st=${Math.max(0, total - 1)}:d=1,loudnorm=I=-16`, "-c:a", "aac", "-b:a", "160k", "-shortest", "final.mp4"]);
+    await ffRun(["-i", "cat.mp4", "-i", "music", "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", `afade=t=out:st=${Math.max(0, total - 1)}:d=1,loudnorm=I=-16`, "-c:a", "aac", "-b:a", "160k", "-t", String(total), "final.mp4"]);
     out = "final.mp4";
   }
   const blob = await readOut(out);
