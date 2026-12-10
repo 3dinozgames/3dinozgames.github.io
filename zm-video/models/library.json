@@ -1,0 +1,72 @@
+[
+ {
+  "id": "m1",
+  "name": "Emre",
+  "gender": "erkek",
+  "desc": "27-year-old Mediterranean man, short dark wavy hair, light stubble, athletic build",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/hf_20261210_144453_a6fd1d0a-8055-4975-83b5-5b17f87f7074.4bfb6a04469e5207c29a8a87cf693b0d8c18253ddce1e851c913b618c0a0af3f.png"
+ },
+ {
+  "id": "m2",
+  "name": "Kerem",
+  "gender": "erkek",
+  "desc": "34-year-old Turkish man, neatly trimmed full beard, short side-parted black hair, tall and broad-shouldered",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/hf_20261210_144442_99abc285-ef33-4e1b-aea2-3084dec7863d.f633a2bb166005a124e084dcea05337b7038e365788acfac279a57114f8f04d6.png"
+ },
+ {
+  "id": "m3",
+  "name": "Arda",
+  "gender": "erkek",
+  "desc": "22-year-old slim man, curly brown hair, clean shaven, friendly expression",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/hf_20261210_144446_7ba0f656-d6ef-4dfe-b811-e457c9874a74.e25fdb42660610c357c39dd0d37116e8504f4870e1f98a418da0a8b40a1a48ed.png"
+ },
+ {
+  "id": "m4",
+  "name": "Selim",
+  "gender": "erkek",
+  "desc": "45-year-old distinguished man, salt-and-pepper short hair, short grey beard, fit build",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/hf_20261210_144445_fa6bb9bb-4f50-45b1-99ee-a4af1aa3ad5d.f94e768bb158f2c89751c7629ae4a47187904841e04dfc6a708debf57b624c60.png"
+ },
+ {
+  "id": "m5",
+  "name": "Daniel",
+  "gender": "erkek",
+  "desc": "29-year-old Black man, short cropped hair, neat short beard, athletic build",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/hf_20261210_144444_9d9950f6-d29d-4656-8aff-091b48df4ffe.7430e2731180a4a57dcd506ea6abd92f75b82a88d5d806881159c6493ee63d69.png"
+ },
+ {
+  "id": "f1",
+  "name": "Elif",
+  "gender": "kadın",
+  "desc": "25-year-old Mediterranean woman, long dark brown straight hair, natural makeup, slim build",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/hf_20261210_144451_d32d4efb-7039-4a6e-847e-ab773afcdced.45f0c8d48dbf9068f91a8c91d22ea97a1b11c02ef2820e4e4fa8d4d2f6a388f8.png"
+ },
+ {
+  "id": "f2",
+  "name": "Zeynep",
+  "gender": "kadın",
+  "desc": "32-year-old Turkish woman, shoulder-length wavy chestnut hair, warm smile, average build",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/hf_20261210_144452_235d3a43-f411-4e23-ac6b-5836718c570c.4b92e76189ab1ec7d01834d9a2d13ccbe8d068e6e2e14c99872e7944622ab115.png"
+ },
+ {
+  "id": "f3",
+  "name": "Ece",
+  "gender": "kadın",
+  "desc": "23-year-old woman, short blonde bob haircut, light freckles, slim sporty build",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/hf_20261210_144450_3b4c722b-04ae-490e-91b4-1313f0cf3cc4.74f7a00d219a9c207d4ddbae992cef835ce0cc2dc0506973b91de47a01ee40e1.png"
+ },
+ {
+  "id": "f4",
+  "name": "Defne",
+  "gender": "kadın",
+  "desc": "42-year-old elegant woman, dark hair in a low bun, subtle makeup, slim build",
+  "url": ""
+ },
+ {
+  "id": "f5",
+  "name": "Meryem",
+  "gender": "kadın",
+  "desc": "28-year-old woman wearing a modest plain beige hijab, natural makeup, average build",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/hf_20261210_144449_c47d42ff-ccbb-411e-b726-9d6d79c20e87.18f5b8163cf038e96a7dc3fac0cb82685d1c6ba3fdb53436e9641a77f9a3183e.png"
+ }
+]

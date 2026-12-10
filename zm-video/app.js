@@ -454,9 +454,9 @@ function updateCost() { if (!P) { $("#costBadge").textContent = ""; $("#costBadg
 function renderTop() {
   $("#curProj").innerHTML = P && step !== "home" ? `<span class="muted">Açık proje:</span> <b>${esc(P.name)}</b>` : "";
   $("#myProj").classList.toggle("on", step === "home");
-  const wz = [["w1", "Brief"], ["w2", "Storyboard"], ["w3", "Video"]];
+  const wz = [["w1", "Reklam"], ["w2", "Storyboard"], ["w3", "Video"]];
   $("#steps").innerHTML = `<a data-step="home" class="${step === "home" ? "on" : ""}"><b>📁</b>Projelerim</a>` + (P && step !== "home" ? `<div class="navproj">${esc(P.name)}</div>`
-    + wz.map(([k, n], i) => `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}</a>`).join("")
+    + wz.map(([k, n], i) => `<a data-step="${k}"><b>${i + 1}</b>${n}</a>`).join("")
     : "");
   updateCost();
 }
@@ -471,7 +471,7 @@ const DEMO_HELP = {
 };
 function demoBanner() {
   if (!P?.isDemo || !DEMO_HELP[step]) return "";
-  const order = ["w1", "w2", "w3"]; const nx = order[order.indexOf(step) + 1];
+  const order = ["w1", "w2", "w3"].filter(k => DEMO_HELP[k]); const nx = order[order.indexOf(step) + 1];
   return `<div class="demobanner"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="tag demo">DEMO REHBERİ</span><div style="flex:1"><b>${DEMO_HELP[step][0]}:</b> ${DEMO_HELP[step][1]}</div>
     ${nx ? `<button class="sm" data-step="${nx}">Sonraki: ${DEMO_HELP[nx][0]} →</button>` : ""}<button class="sm ghost" data-act="fromDemo" data-id="${P.id}">Bu örnekten kendi projemi başlat</button></div></div>`;
 }

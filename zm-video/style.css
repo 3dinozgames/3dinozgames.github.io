@@ -175,3 +175,25 @@ button.big small{font-weight:400;font-size:13px;opacity:.9}
 .dlcard{margin-top:16px}
 .claimrow{margin-top:8px}
 main{padding-bottom:40px}
+
+/* tek sayfa stüdyo */
+.stsec{scroll-margin-top:80px}.stsec+.stsec{margin-top:34px;padding-top:24px;border-top:1.5px solid var(--line)}
+.sech{font-size:24px;margin:0 0 8px}
+.prodrow{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.prodtile{width:220px}.prodtile .logobox{width:220px;height:220px}
+.logobox.drop.over{border-color:var(--or);background:#1d0f06}
+.ptitle{margin-top:6px;min-height:18px}.ptitle .rm{color:var(--bad);cursor:pointer;margin-left:6px}
+.addtile{width:120px;height:220px;background:#000;border:2px dashed var(--line);color:var(--mut);font-weight:500}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:#000;border:1.5px solid var(--line);color:var(--tx);font-weight:500;border-radius:99px;padding:8px 16px;font-size:15px;display:inline-flex;gap:6px;align-items:baseline}
+.chip small{color:var(--mut);font-size:12px;font-weight:400}
+.chip.on{border-color:var(--or);background:#1d0f06;color:var(--or)}
+.chips.adds{margin-top:18px}.chip.add{color:var(--mut);border-style:dashed}
+.chip.add.has{color:var(--ok);border-color:var(--ok);border-style:solid}.chip.add.open{border-color:var(--or);color:var(--or)}
+.addpanel{margin-top:12px;border:1.5px solid var(--line);border-radius:12px;padding:16px}
+.gorow{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.libcard{position:relative;background:#0b0d16;border:2px solid var(--line);border-radius:12px;padding:0;overflow:hidden;display:flex;flex-direction:column;color:var(--tx);font-weight:500}
+.libcard img{width:100%;aspect-ratio:9/16;object-fit:cover;display:block}.libcard span{font-size:13px;padding:6px 4px}
+.libcard.on{border-color:var(--or)}.libcard i{position:absolute;top:6px;right:6px;background:var(--or);color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-style:normal;font-size:14px}
+.badgein{padding:5px 9px !important;font-size:14px !important}
