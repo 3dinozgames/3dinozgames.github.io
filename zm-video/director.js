@@ -60,7 +60,7 @@ async function planStoryboard() {
   if (!prods.length) throw new Error("En az bir ürün fotoğrafı yükleyin.");
   if (!(w.brief || "").trim()) throw new Error("Reklamı birkaç cümleyle tarif edin.");
   const content = [];
-  for (const [i, p] of prods.entries()) { content.push({ type: "text", text: `Product ${i}: ${p.name || "product"}${p.desc ? ` — client description: ${p.desc}` : ""} (${Math.min(4, p.imgs?.length || 1)} photos of the same product)` }); for (const b of (p.imgs?.length ? p.imgs : [p.img]).slice(0, 4)) content.push(imgPart(await blobB64(b))); }
+  for (const [i, p] of prods.entries()) { const pi = P.products.indexOf(p); content.push({ type: "text", text: `Product ${i}${prods.length > 1 ? (isMainProd(p, pi) ? " (MAIN product — hero; most shots focus on it)" : " (secondary product — may appear alongside, never the focus of a shot)") : ""}: ${p.name || "product"}${p.desc ? ` — client description: ${p.desc}` : ""} (${Math.min(4, p.imgs?.length || 1)} photos of the same product)` }); for (const b of (p.imgs?.length ? p.imgs : [p.img]).slice(0, 4)) content.push(imgPart(await blobB64(b))); }
   if (P.useModels) for (const [i, m] of P.models.entries()) { const o = outfitFor(m.id); const op = o && byId(P.products, o.productId);
     content.push({ type: "text", text: `Person ${i}: ${m.name || ""} ${m.desc || ""}. Outfit (locked for every shot): ${outfitText(o) || (o?.desc || "as in outfit photo") + (op ? `, wearing product \"${op.name}\"` : "")}` });
     if (m.sheet || m.photo) content.push(imgPart(await blobB64(m.sheet || m.photo))); if (o?.img) content.push(imgPart(await blobB64(o.img))); }
@@ -502,15 +502,19 @@ const QUESTIONS = [
 ];
 const qDone = () => !!P.platform && QUESTIONS.every(([k]) => Q()[k] !== null && Q()[k] !== undefined);
 const prodDone = () => P.products.some(p => p.img) && !!(W().brief || "").trim();
+const prodsOK = () => P.products.some(p => p.img);
+const briefOK = () => { const w = W(); return !!(w.brief || "").trim() && (!!(w.interp && w.interp.for === w.brief) || w.shots.length > 0 || !!P.isDemo); };
+const isMainProd = (p, i) => P.products.some(x => x.main === true) ? p.main === true : i === 0;
 function stepList() { const q = Q(), w = W(); const qd = qDone(), pd = prodDone(); const boardOK = w.stage === "video" || !!w.final || (P.isDemo && P.exports?.length);
   return [
     { k: "w1", t: "Sorular", on: true, done: qd },
-    { k: "s_prod", t: "Ürün ve tarif", on: true, lock: !qd, done: pd },
+    { k: "s_prod", t: "Ürünler", on: true, lock: !qd, done: prodsOK() },
+    { k: "s_brief", t: "Reklamı anlatın", on: true, lock: !qd || !prodsOK(), done: briefOK() },
     { k: "s_models", t: "Manken", on: q.models === true, lock: !qd, done: P.models.length > 0 },
     { k: "s_logo", t: "Logo ve kapanış", on: q.logo === true, lock: !qd, done: !!(P.logo || P.logo2) },
     { k: "s_music", t: "Müzik", on: q.music === true, lock: !qd, done: !!P.music },
     { k: "s_ref", t: "Örnek reklam", on: q.ref === true, lock: !qd, done: refList().length > 0 },
-    { k: "w2", t: "Storyboard", on: true, lock: !qd || !pd, done: !!w.shots.length && w.shots.every(s => s.frame) },
+    { k: "w2", t: "Storyboard", on: true, lock: !qd || !prodsOK() || !briefOK(), done: !!w.shots.length && w.shots.every(s => s.frame) },
     { k: "w3", t: "Video", on: true, lock: !boardOK, done: !!(w.final || (P.isDemo && P.exports?.length)) },
   ]; }
 const openSteps = () => stepList().filter(s => s.on);
@@ -601,7 +605,7 @@ let prodBusy = null, activeProd = 0;
 const newProd = () => ({ id: uid(), name: "", desc: "", img: null, imgs: [], cutout: null, claims: [] });
 function prodCard(p, i) { const imgs = p.imgs?.length ? p.imgs : (p.img ? [p.img] : []);
   return `<div class="card pcard2" data-pdrop="${i}" data-pfocus="${i}">
-    <div class="row" style="flex-wrap:nowrap"><div class="qt" style="margin:0"><span class="qn">${i + 1}</span>${esc(p.name || "Ürün " + (i + 1))}</div><div class="grow"></div>${P.products.length > 1 ? `<button class="sm danger" data-act="wzDelProd" data-i="${i}">Ürünü kaldır</button>` : ""}</div>
+    <div class="row" style="flex-wrap:nowrap"><div class="qt" style="margin:0"><span class="qn">${i + 1}</span>${esc(p.name || "Ürün " + (i + 1))}</div><div class="grow"></div>${P.products.length > 1 ? `<button class="sm ${isMainProd(p, i) ? "mainon" : "ghost"}" data-act="prodRole" data-i="${i}" title="Ana ürünler reklamın odağıdır; diğerleri yan ürün olarak görünür">${isMainProd(p, i) ? "★ Ana ürün" : "☆ Yan ürün"}</button>` : ""}${P.products.length > 1 ? `<button class="sm danger" data-act="wzDelProd" data-i="${i}">Ürünü kaldır</button>` : ""}</div>
     <div class="plink"><input type="text" id="plink${i}" placeholder="Ürün sayfasının linkini yapıştırın — fotoğraflar ve ad otomatik gelsin"><button class="sm" data-act="prodLink" data-i="${i}" ${prodBusy !== null ? "disabled" : ""}>${prodBusy === i ? "Alınıyor…" : "Linkten doldur"}</button></div>
     ${p._blocked ? bmBox() : `<details class="bmdet"><summary>Link çalışmıyorsa (korumalı mağazalar)</summary>${bmBox()}</details>`}
     <div class="pbody2">
@@ -612,15 +616,10 @@ function prodCard(p, i) { const imgs = p.imgs?.length ? p.imgs : (p.img ? [p.img
       <div class="pfields"><label style="margin-top:0">Ürün adı</label>${inp(`products.${i}.name`, p.name, "ör. Lumberjack Flake Hi bot")}
         <label>Açıklama <span class="muted">(isteğe bağlı)</span></label><textarea data-bind="products.${i}.desc" style="min-height:96px" placeholder="Malzeme, renk, öne çıkan özellikler… ör. su geçirmez soft shell kumaş, kaymaz taban">${esc(p.desc || "")}</textarea></div>
     </div></div>`; }
-VIEWS.s_prod = () => { const w = W(); if (!P.products.length) { P.products.push(newProd()); save(); }
-  return stepHead("Ürün ve tarif", "Ürünü fotoğraflarıyla ekleyin ya da ürün sayfasının linkini yapıştırın. Bir ürünün birden fazla fotoğrafı olabilir.")
-  + `<div class="prodlayout"><div>` + P.products.map(prodCard).join("") + `<button class="ghost" data-act="wzAddProd" style="margin:0 0 12px">+ Başka ürün ekle</button></div><div>`
-  + `<div class="card"><div class="qt">Reklamı anlatın</div>
-    <textarea id="wzBrief" style="min-height:110px" placeholder="Nerede geçsin, nasıl bir hava olsun, ürünün hangi özelliği öne çıksın? Birkaç cümle yeterli.">${esc(w.brief || "")}</textarea>
-    <div class="row small" style="margin-top:6px"><span class="muted">Örnek:</span>${EX_BRIEFS.map(([t], k) => `<button class="sm ghost" data-act="wzEx" data-i="${k}">${t}</button>`).join("")}</div>
-    <div class="grid" style="margin-top:6px"><div><label>Marka <span class="muted">(boşsa yapay zekâ üründen okur)</span></label>${inp("brand", P.brand, "ör. Lumberjack")}</div><div><label>Proje adı</label>${inp("name", P.name)}</div></div>
-    <div class="small muted" style="margin-top:10px">Videodaki rozet yazıları (ör. "Su geçirmez") tarif ve ürün açıklamasından otomatik çıkarılır; storyboard'da düzeltebilirsiniz.</div></div>
-  <div id="wzCheck" class="small" style="margin:-4px 0 10px">${checkHTML()}</div></div></div>` + navBar("s_prod", prodDone()); };
+VIEWS.s_prod = () => { if (!P.products.length) { P.products.push(newProd()); save(); }
+  return stepHead("Ürünler", "Ürünü fotoğraflarıyla ekleyin ya da ürün sayfasının linkini yapıştırın. Birden fazla ürün eklerseniz reklamın odağı olacakları ★ Ana ürün yapın; diğerleri yan ürün olarak görünür.")
+  + `<div class="prodgrid">` + P.products.map(prodCard).join("") + `</div><button class="ghost" data-act="wzAddProd" style="margin:0 0 12px">+ Başka ürün ekle</button>`
+  + navBar("s_prod", prodsOK()); };
 async function fetchFromLink(url) {
   let j = await grab(url); if (j.blob) return { title: "", description: "", blobs: [j.blob], found: 1, failed: 0 };
   if (isBlockedTitle(j.title)) throw Object.assign(new Error("Bu mağaza otomatik okumayı engelliyor."), { blocked: true });
@@ -805,21 +804,22 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") document.get
 /* ---------- "Bunu mu demek istediniz?" — tarifi üretimden önce teyit ettir ---------- */
 async function interpretBrief() {
   const w = W(); const prods = P.products.filter(p => p.img); const content = [];
-  for (const [i, p] of prods.entries()) { content.push({ type: "text", text: `Product ${i}: ${p.name || "product"}${p.desc ? " — " + p.desc : ""}` }); content.push(imgPart(await blobB64(p.img, 700))); }
-  content.push({ type: "text", text: `Client brief (Turkish): ${w.brief}
+  for (const p of prods) { const i = P.products.indexOf(p); content.push({ type: "text", text: `Product ${i}${prods.length > 1 ? (isMainProd(p, i) ? " (MAIN product — the hero of the ad)" : " (secondary product — supporting, never the focus)") : ""}: ${p.name || "product"}${p.desc ? " — " + p.desc : ""}` }); content.push(imgPart(await blobB64(p.img, 700))); }
+  content.push({ type: "text", text: `Client brief: ${w.brief}
 People/models in the ad: ${P.useModels && P.models.length ? "yes" : "no"} · Format ${P.format} · ${P.duration} s
 Before anything is generated, confirm with the client what they mean, like a search engine's "Did you mean…?". Be short and concrete.
 Also judge feasibility with today's image-to-video models. If the literal brief is likely to fail (e.g. objects moving with no body, readable text in motion, complex hand interaction, liquids, crowds), say so in one short Turkish sentence in "risk" and put the safest version that still delivers the same feeling FIRST, marked recommended. If the brief is clear and safe, give just one option.
-Return ONLY JSON {"risk":"TR one short sentence or empty","options":[{"label":"TR 2-4 words","text":"TR one or two short sentences: what the viewer will see","recommended":true,"brief_en":"EN creative direction for the director: subject, how it moves physically, framing, mood, setting"}]} (max 3 options)` });
+IMPORTANT: write "risk", "label" and "text" in the SAME LANGUAGE the client's brief is written in (Turkish brief → Turkish, English brief → English, etc.).
+Return ONLY JSON {"risk":"one short sentence or empty","options":[{"label":"2-4 words","text":"one or two short sentences: what the viewer will see","recommended":true,"brief_en":"EN creative direction for the director: subject, how it moves physically, framing, mood, setting"}]} (max 3 options)` });
   const r = parseJSON(await claude(content, { system: DIRECTOR_RULES, maxTokens: 1200 }));
   w.interpAsk = { risk: r.risk || "", options: (r.options || []).slice(0, 3), for: w.brief }; save();
 }
 function interpCard() { const w = W(), a = w.interpAsk; if (!a) return "";
-  return `<div class="card interp"><div class="qt" style="margin-bottom:4px">Bunu mu demek istediniz?</div>
+  return `<div class="card interp"><div class="qt" style="margin-bottom:4px">${step === "s_brief" ? "Prompt hazır, lütfen kontrol ediniz" : "Bunu mu demek istediniz?"}</div>${step === "s_brief" ? `<div class="small muted" style="margin:-2px 0 6px">Bunu mu demek istediniz? Doğru olanı seçin.</div>` : ""}
     <div class="small muted" style="margin-bottom:12px">Tarifiniz: “${esc(w.brief)}”</div>
     ${a.risk ? `<div class="warnbox" style="margin-bottom:12px">⚠ ${esc(a.risk)}</div>` : ""}
-    <div class="iopts">${a.options.map((o, i) => `<button class="iopt" data-act="wzInterp" data-i="${i}"><b>${esc(o.label)}${o.recommended && a.options.length > 1 ? ` <span class="tag ok">önerilen</span>` : ""}</b><span>${esc(o.text)}</span><em>Evet, bunu kastettim →</em></button>`).join("")}</div>
-    <div class="row" style="margin-top:12px"><span class="small muted">Hiçbiri değil mi?</span><button class="sm ghost" data-step="s_prod">Tarifi düzelt</button></div></div>`; }
+    <div class="iopts">${a.options.map((o, i) => `<button class="iopt" data-act="${step === "s_brief" ? "wzInterpOK" : "wzInterp"}" data-i="${i}"><b>${esc(o.label)}${o.recommended && a.options.length > 1 ? ` <span class="tag ok">önerilen</span>` : ""}</b><span>${esc(o.text)}</span><em>Evet, bunu kastettim →</em></button>`).join("")}</div>
+    <div class="row" style="margin-top:12px"><span class="small muted">Hiçbiri değil mi?</span><button class="sm ghost" data-act="briefEdit">Tarifi düzelt</button></div></div>`; }
 let interpBusy = false;
 async function askInterp() { const w = W(); interpBusy = true; render();
   try { await interpretBrief(); } catch (e) { toast("Tarif yorumlanamadı: " + e.message, 6000); } finally { interpBusy = false; render(); } }
@@ -837,3 +837,36 @@ Object.assign(ACTS, {
   wzForceEdit: () => { const w = W(); w.forceEdit = true; runVideos(); },
 });
 { const _r = ACTS.wzReplan2; ACTS.wzReplan2 = el => { const w = W(); if (!(w.interp && w.interp.for === w.brief)) { if (!confirm("Storyboard baştan planlansın mı? Mevcut kareler silinir.")) return; w.shots = []; w.final = null; w.stage = "brief"; save(); askInterp(); return; } _r(el); }; }
+
+/* ---------- Reklamı anlatın: ayrı adım, "Hazırım" → prompt hazırlanıyor → kontrol ---------- */
+let briefBusy = false, briefEditing = false;
+VIEWS.s_brief = () => { const w = W(); const a = w.interpAsk; const confirmed = w.interp && w.interp.for === w.brief && (w.brief || "").trim();
+  const asked = a && a.for === w.brief && (w.brief || "").trim() && !briefEditing;
+  let body;
+  if (briefBusy) body = `<div class="card planload">${drawLoader("Prompt hazırlanıyor…")}</div>`;
+  else if (confirmed && !briefEditing) body = `<div class="card"><div class="qt" style="margin-bottom:6px">Tarifiniz</div><div class="muted">“${esc(w.brief)}”</div>
+      <div class="okbox" style="margin-top:14px"><b>✓ ${esc(w.interp.label)}</b><div>${esc(w.interp.text)}</div></div>
+      <div class="row" style="margin-top:12px"><button class="sm ghost" data-act="briefEdit">Tarifi değiştir</button>${a?.options?.length > 1 ? `<button class="sm ghost" data-act="briefReask">Diğer seçenekleri gör</button>` : ""}</div></div>` + navBar("s_brief", true);
+  else if (asked) body = interpCard();
+  else body = `<div class="card"><textarea id="wzBrief" style="min-height:150px" placeholder="Nerede geçsin, nasıl bir hava olsun, ürün nasıl görünsün, ne olsun? Birkaç cümle yeterli. Hangi dilde yazarsanız öneriler de o dilde gelir.">${esc(w.brief || "")}</textarea>
+      <div class="row small" style="margin-top:6px"><span class="muted">Örnek:</span>${EX_BRIEFS.map(([t], k) => `<button class="sm ghost" data-act="wzEx" data-i="${k}">${t}</button>`).join("")}</div>
+      <div class="grid" style="margin-top:6px"><div><label>Marka <span class="muted">(boşsa yapay zekâ üründen okur)</span></label>${inp("brand", P.brand, "ör. Lumberjack")}</div><div><label>Proje adı</label>${inp("name", P.name)}</div></div></div>
+    <div class="card row gobar"><button class="ghost" data-step="${nextStep("s_brief", -1)}">← Geri</button><div class="grow"></div><button class="big" id="briefReady" data-act="briefReady" ${(w.brief || "").trim() ? "" : "disabled"}>Hazırım →<small>tarifinizi kontrol edip prompta çevireceğiz</small></button></div>`;
+  return stepHead("Reklamı anlatın", briefBusy ? "" : confirmed && !briefEditing ? "Onayladığınız yön storyboard ve videolarda esas alınacak." : asked ? "" : "Reklamda ne görmek istediğinizi kendi cümlelerinizle yazın.") + body; };
+async function briefReady() { const w = W(); const t = $("#wzBrief"); if (t) w.brief = t.value; if (!(w.brief || "").trim()) return; if (!AUTH()) return askKey();
+  briefEditing = false; briefBusy = true; save(); render(); const t0 = Date.now();
+  try { await interpretBrief(); } catch (e) { toast("Prompt hazırlanamadı: " + e.message, 7000); }
+  const wait = 3200 - (Date.now() - t0); if (wait > 0) await sleep(wait);
+  briefBusy = false; render(); if (W().interpAsk?.for === w.brief) toast("Prompt hazır, lütfen kontrol ediniz"); }
+Object.assign(ACTS, {
+  briefReady: () => briefReady(),
+  briefEdit: () => { briefEditing = true; render(); setTimeout(() => $("#wzBrief")?.focus(), 50); },
+  briefReask: () => { const w = W(); w.interp = null; save(); render(); },
+  wzInterpOK: el => { const w = W(); const o = w.interpAsk.options[+el.dataset.i]; w.interp = { ...o, for: w.brief }; wlog(`Onaylanan yön: ${o.label} — ${o.text}`); save(); render(); },
+  prodRole: el => { const i = +el.dataset.i; P.products.forEach((p, k) => { p.main = isMainProd(p, k); }); const p = P.products[i];
+    if (p.main && P.products.filter(x => x.main).length === 1) { toast("En az bir ana ürün olmalı"); return; } p.main = !p.main; save(); render(); },
+});
+document.addEventListener("input", e => { if (e.target.id !== "wzBrief" || step !== "s_brief") return; const b = $("#briefReady"); if (b) b.disabled = !e.target.value.trim(); });
+/* storyboard: tarif onaylanmadıysa önce "Reklamı anlatın" adımına */
+{ const _p = ACTS.wzPlan2; ACTS.wzPlan2 = el => { const w = W(); if (!(w.interp && w.interp.for === w.brief)) { step = "s_brief"; render(); toast("Önce tarifinizi onaylayın"); return; } _p(el); }; }
+{ const _r = ACTS.wzReplan2; ACTS.wzReplan2 = el => { const w = W(); if (!(w.interp && w.interp.for === w.brief)) { step = "s_brief"; briefEditing = false; render(); toast("Baştan planlamadan önce tarifinizi onaylayın"); return; } _r(el); }; }
