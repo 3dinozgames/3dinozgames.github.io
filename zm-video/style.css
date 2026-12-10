@@ -104,3 +104,10 @@ details summary{cursor:pointer;color:var(--or);font-weight:600}
 .pbody{padding:14px 16px}.pbody > div{margin-top:3px}.pname{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 #myProj{font-weight:700}#myProj.on{box-shadow:0 0 0 2px #fff3}
+
+.choice.plat button{min-width:110px;flex:0 1 auto;align-items:center;text-align:center}
+/* sol menü sabit, sağ taraf kayar */
+.top{height:60px}
+.layout{min-height:calc(100vh - 60px)}
+nav{position:sticky;top:60px;align-self:start;height:calc(100vh - 60px);overflow-y:auto}
+@media(max-width:800px){nav{height:auto;top:60px;z-index:4}}

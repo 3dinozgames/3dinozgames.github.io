@@ -354,6 +354,16 @@ const area = (path, val, ph = "") => `<textarea data-bind="${path}" placeholder=
 const selLive = (path, val, opts) => `<select data-live="${path}">${Object.entries(opts).map(([k, n]) => `<option value="${k}" ${k == val ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
 const sel = (path, val, opts) => `<select data-bind="${path}">${Object.entries(opts).map(([k, n]) => `<option value="${k}" ${k == val ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
 
+/* sosyal medya yerleşimleri → video boyutu ve önerilen süre */
+const PLATFORMS = {
+  instagram: { name: "Instagram", items: [["post", "Gönderi (akış)", "4:5", 15], ["reels", "Reels", "9:16", 15], ["story", "Story", "9:16", 15]] },
+  tiktok: { name: "TikTok", items: [["video", "Video", "9:16", 15]] },
+  youtube: { name: "YouTube", items: [["shorts", "Shorts", "9:16", 20], ["video", "Video / reklam", "16:9", 15]] },
+  facebook: { name: "Facebook", items: [["post", "Gönderi (akış)", "4:5", 15], ["reels", "Reels", "9:16", 15], ["story", "Story", "9:16", 15]] },
+  linkedin: { name: "LinkedIn", items: [["post", "Gönderi", "1:1", 15], ["video", "Video", "16:9", 20]] },
+  x: { name: "X (Twitter)", items: [["post", "Gönderi", "16:9", 15]] },
+  web: { name: "Web sitesi / TV", items: [["banner", "Yatay video", "16:9", 15]] },
+};
 const fmtDate = t => t ? new Date(t).toLocaleString("tr", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 function projStatus(p) {
   if (p.exports?.length) return ["ok", "Video hazır"];
@@ -382,6 +392,10 @@ const VIEWS = {
       <div><label>Proje adı</label>${inp("name", P.name)}</div>
       <div><label>Marka</label>${inp("brand", P.brand, "ör. Lumberjack")}</div>
       <div><label>Video süresi (saniye)</label>${inp("duration", P.duration, "", "number")}</div></div>
+      <label>Video nerede yayınlanacak? <span class="muted">(boyuttan emin değilseniz buradan seçin)</span></label>
+      <div class="choice plat">${Object.entries(PLATFORMS).map(([k, pl]) => `<button data-act="platform" data-v="${k}" class="${P.platform === k ? "on" : ""}"><b>${pl.name}</b></button>`).join("")}</div>
+      ${P.platform ? `<div class="choice" style="margin-top:10px">${PLATFORMS[P.platform].items.map(([k, t, f, d]) => `<button data-act="placement" data-v="${k}" class="${P.placement === k ? "on" : ""}"><b>${t}</b><small>${f} · önerilen ${d} sn</small></button>`).join("")}</div>` : ""}
+      ${P.platform && P.placement ? `<div class="okline" style="margin-top:8px">✓ ${PLATFORMS[P.platform].name} ${PLATFORMS[P.platform].items.find(x => x[0] === P.placement)?.[1] || ""} için ${P.format} boyutu seçildi. Aynı videoyu sonra Kurgu adımında diğer boyutlarda da çıkarabilirsiniz.</div>` : ""}
       <label>Video boyutu</label><div class="choice">${[["9:16", "Dikey", "Reels · TikTok · Story"], ["1:1", "Kare", "Akış gönderisi"], ["4:5", "Dikey akış", "Instagram akış"], ["16:9", "Yatay", "YouTube · web"]].map(([f, t, d]) => `<button data-act="fmt" data-f="${f}" class="${P.format === f ? "on" : ""}"><span class="ratio" style="aspect-ratio:${f.replace(":", "/")}"></span><b>${t}</b><small>${f} · ${d}</small></button>`).join("")}</div>
       <label>Mekân / atmosfer <span class="muted">(İngilizce yazarsanız daha iyi sonuç verir)</span></label>${area("setting", P.setting, "ör. snowy pine forest at golden hour, light snowfall")}
     </div>
@@ -621,7 +635,9 @@ const ACTS = {
     try { const r = await fetch(S.proxy + "/ping"); const j = await r.json(); if (!j.key) { out.textContent = "Proxy çalışıyor ama Higgsfield anahtarları girilmemiş."; return; }
       const t = await fetch(S.proxy + "/api/requests/test/status", { headers: { "x-app-token": S.token } });
       out.textContent = t.status === 401 ? "Uygulama anahtarı yanlış." : "Bağlantı tamam ✓"; checkConn(); } catch (e) { out.textContent = "Ulaşılamadı: " + e.message; } },
-  fmt: el => { P.format = el.dataset.f; save(); render(); },
+  fmt: el => { P.format = el.dataset.f; const it = P.platform && PLATFORMS[P.platform].items.find(x => x[0] === P.placement); if (it && it[2] !== P.format) P.placement = null; save(); render(); },
+  platform: el => { P.platform = P.platform === el.dataset.v ? null : el.dataset.v; P.placement = null; const its = P.platform && PLATFORMS[P.platform].items; if (its?.length === 1) { P.placement = its[0][0]; P.format = its[0][2]; P.duration = its[0][3]; } save(); render(); },
+  placement: el => { const it = PLATFORMS[P.platform].items.find(x => x[0] === el.dataset.v); P.placement = it[0]; P.format = it[2]; P.duration = it[3]; save(); render(); },
   createProj: async () => { const n = ($("#newName").value || "").trim() || "Yeni reklam"; const p = newProject(n); p.updated = Date.now(); await DB.put("projects", p.id, p); projects.unshift(p); P = p; localStorage.setItem("zm-last", p.id); step = "proj"; render(); },
   openProj: (el, e) => { if (e?.target.closest("button") && e.target.closest("button") !== el) return; P = projects.find(p => p.id === el.dataset.id); localStorage.setItem("zm-last", P.id); step = "proj"; resumePending(); render(); },
   dupProjId: async el => { const src = projects.find(p => p.id === el.dataset.id); const c = structuredClone(src); c.id = "p_" + uid(); c.name += " (kopya)"; c.created = c.updated = Date.now(); await DB.put("projects", c.id, c); projects.unshift(c); render(); },
