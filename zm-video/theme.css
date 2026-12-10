@@ -1,0 +1,89 @@
+/* ZM Video — editoryal tema (siyah / krem / limon) */
+:root{--bg:#0A0A0A;--pan:#0A0A0A;--pan2:#141412;--line:#3A3833;--soft:#262521;--tx:#ECE6D8;--mut:#9C978C;--or:#D4F24A;--bl:#3A3833;--ok:#D4F24A;--bad:#FF6B5A;--r:0px;
+  --disp:Anton,Impact,"Arial Narrow",sans-serif;--mono:"Space Mono",ui-monospace,Menlo,monospace;--sans:Inter,-apple-system,"Segoe UI",sans-serif}
+html,body{background:#0A0A0A !important}
+body{color:var(--tx);font-family:var(--sans);line-height:1.55}
+*{border-radius:0 !important}
+.pill,.chip,.qn,.sthumb a,.libcard i,.pst b,.ct .no,.swatch{border-radius:99px !important}
+.swatch{border-radius:50% !important}
+
+/* üst bar ve menü */
+.top{background:#0A0A0A;border-bottom:1px solid var(--line)}
+.brand small{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--or)}
+#curProj{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.pill{font-family:var(--mono);font-size:11px;letter-spacing:.06em;border-color:var(--line);color:var(--mut)}
+nav{border-right:1px solid var(--line)}
+nav a{font-family:var(--mono);font-size:13px;letter-spacing:.08em;text-transform:uppercase;padding:12px 14px;border-bottom:1px solid var(--soft);color:var(--tx)}
+nav a b{background:none !important;border:0 !important;width:auto;height:auto;color:var(--mut);font-size:13px}
+nav a:hover{color:var(--or)}
+nav a.on{background:var(--or) !important;color:#0A0A0A !important;font-weight:700}nav a.on b{color:#0A0A0A !important}
+nav a.done b{color:var(--or) !important}
+nav a.off{opacity:1;color:#6B675F;text-decoration:line-through}nav a.off b{color:#6B675F}
+nav a .navoff{display:none}
+.navproj{font-family:var(--mono);letter-spacing:.12em;color:var(--or);border-top:1px solid var(--line)}
+
+/* tipografi */
+.kicker{font-family:var(--mono);font-size:12px;letter-spacing:.14em;color:var(--or);margin-bottom:10px}
+h1{font-family:var(--disp);font-weight:400;font-size:clamp(56px,7.5vw,112px);line-height:.98;letter-spacing:0;text-transform:uppercase;color:var(--tx);margin:0 0 14px}
+h1 .hl{color:var(--or)}
+h2,.sech{font-family:var(--disp);font-weight:400;text-transform:uppercase;letter-spacing:.01em;line-height:1.15}
+h3{font-family:var(--disp);font-weight:400;text-transform:uppercase;line-height:1.12}
+.sub{font-family:var(--mono);font-size:13px;line-height:1.85;letter-spacing:.03em;color:var(--mut);max-width:720px;text-transform:uppercase}
+label{font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.small{font-size:13px}
+.qt,.card>.qt,.qcard .qt,.pcard2 .qt{font-family:var(--disp);font-weight:400;font-size:30px;line-height:1.15;text-transform:uppercase;letter-spacing:.01em;align-items:baseline}
+.qn{background:none !important;width:auto !important;height:auto !important;color:var(--or) !important;font-family:var(--mono);font-size:12px !important;letter-spacing:.12em;font-weight:400;display:inline !important}
+
+/* kutular */
+.card{background:transparent;border:1px solid var(--line);padding:22px}
+.qcard+.qcard{margin-top:-17px}
+.addpanel,.sloted,.refcard,.dresser,.bmbox{border-color:var(--line)}
+.sloted{background:#0F0F0D;border-color:var(--or)}
+input[type=text],input[type=number],input[type=password],select,textarea{background:transparent;border:1px solid var(--line);color:var(--tx);font-family:var(--sans)}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--or)}
+
+/* düğmeler */
+button,.btn{background:var(--or);border:1px solid var(--or);color:#0A0A0A;font-family:var(--mono);font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+button:hover,.btn:hover{filter:none;background:#E3FF66}
+button.ghost,.ghostbtn,a.linkbtn{background:transparent !important;color:var(--tx) !important;border:1px solid var(--line) !important}
+button.ghost:hover,.ghostbtn:hover{border-color:var(--or) !important;color:var(--or) !important}
+button.danger{background:transparent;color:var(--bad);border-color:#5a2a24}
+button:disabled{opacity:.35}
+button.big{font-family:var(--disp);font-weight:400;font-size:30px;letter-spacing:.01em;padding:12px 30px;line-height:1.05}
+button.big small{font-family:var(--mono);font-size:11px;letter-spacing:.1em;opacity:.85}
+.gobar{background:#0A0A0A;border-color:var(--line);box-shadow:0 -10px 30px #000}
+#myProj{background:var(--or);color:#0A0A0A}#newProj{background:transparent;color:var(--tx);border-color:var(--line)}
+
+/* seçenekler ve çipler */
+.chip{background:transparent;border:1px solid var(--line);color:var(--tx);font-family:var(--mono);font-size:13px;letter-spacing:.06em;text-transform:uppercase;padding:11px 15px;align-items:center;gap:9px;border-radius:0 !important}
+.chip small{color:var(--mut);font-family:var(--mono)}
+.chip.on{background:var(--or);border-color:var(--or);color:#0A0A0A;font-weight:700}.chip.on small{color:#0A0A0A}
+.chip.add{border-style:dashed}.chip.add.has{color:var(--or);border-color:var(--or)}
+.choice button{background:transparent;border:1px solid var(--line);color:var(--tx);text-transform:none}
+.choice button b{font-family:var(--disp);font-weight:400;font-size:24px;letter-spacing:.01em;text-transform:uppercase}
+.choice button small{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.choice button.on{background:var(--or);border-color:var(--or);color:#0A0A0A}.choice button.on b,.choice button.on small{color:#0A0A0A}
+.tag{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;border-radius:0 !important;border-color:var(--line);color:var(--mut)}
+.tag.ok{background:var(--or);color:#0A0A0A;border-color:var(--or);font-weight:700}
+.tag.warn{color:#E8B98A;border-color:#E8B98A}.tag.bad{color:var(--bad);border-color:var(--bad)}
+.tag.demo{background:var(--or);color:#0A0A0A;border-color:var(--or)}
+.okline{color:var(--or);font-family:var(--mono);font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+
+/* storyboard, projeler, ilerleme */
+.sbcard{background:#0A0A0A}.sbcard b{font-family:var(--disp);font-weight:400;font-size:22px;text-transform:uppercase;letter-spacing:.01em}
+.sbimg{background:#141412;background-image:radial-gradient(#2A2925 1px,transparent 1.2px);background-size:7px 7px}
+.pcard{border:1px solid var(--line)}.pcard:hover{border-color:var(--or)}.pname{font-family:var(--disp);font-weight:400;font-size:24px;text-transform:uppercase}
+.pthumb{background:#141412}
+.pcard.demo{background:#0A0A0A;border-color:var(--or)}
+.pst b{border-color:var(--line)}.pst.done b{background:var(--or);border-color:var(--or)}.pst.now{color:var(--or)}
+.wzlog{background:#0F0F0D;border-color:var(--line);font-family:var(--mono);font-size:12px}
+.demobanner{background:transparent;border:1px solid var(--or);font-family:var(--sans)}
+.sumrow b{font-family:var(--mono);font-weight:400;letter-spacing:.04em}
+.logobox{border:1px dashed var(--line)}.logobox:hover{border-color:var(--or)}
+#toast div{background:#0A0A0A;border:1px solid var(--or);font-family:var(--mono);font-size:12px;letter-spacing:.04em}
+a.bmlink{background:var(--or);color:#0A0A0A}
+.libcard.on{border-color:var(--or)}.libcard i{background:var(--or);color:#0A0A0A}
+.slotbox.has{border-color:var(--or)}.slotbox.on{border-color:var(--or);color:var(--or)}
+.addph{border-color:var(--line)}
+main{padding-bottom:60px}
+nav a.off.lock{text-decoration:none;color:#6B675F}

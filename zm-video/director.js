@@ -491,20 +491,22 @@ renderTop = function () {
   let n = 0;
   $("#steps").innerHTML = `<a data-step="home" class="${step === "home" ? "on" : ""}"><b>📁</b>Projelerim</a>` + (P && step !== "home" ? `<div class="navproj">${esc(P.name)}</div>`
     + stepList().map(s => { if (!s.on) return `<a class="off" title="Sorulara göre kapalı"><b>–</b>${s.t}<span class="navoff">kapalı</span></a>`; n++;
-        if (s.lock) return `<a class="off" title="Önceki adımları tamamlayın"><b>${n}</b>${s.t} <span>🔒</span></a>`;
+        if (s.lock) return `<a class="off lock" title="Önceki adımları tamamlayın"><b>${n}</b>${s.t} <span>🔒</span></a>`;
         return `<a data-step="${s.k}" class="${s.k === step ? "on" : ""} ${s.done ? "done" : ""}"><b>${s.done && s.k !== step ? "✓" : n}</b>${s.t}</a>`; }).join("") : "");
   updateCost();
 };
 const navBar = (cur, okNext = true, nextLabel) => { const pv = nextStep(cur, -1), nx = nextStep(cur, 1);
   return `<div class="card row gobar">${pv ? `<button class="ghost" data-step="${pv}">← Geri</button>` : ""}<div class="grow"></div>
     ${nx ? `<button class="big" data-step="${nx}" ${okNext ? "" : "disabled"}>${nextLabel || "Devam"} →<small>${stepList().find(s => s.k === nx).t}</small></button>` : ""}</div>`; };
-const stepHead = (t, sub) => `<h1>${t}</h1>${sub ? `<p class="sub">${sub}</p>` : ""}`;
+const stepHead = (t, sub) => { const w = String(t).trim().split(/\s+/); const last = w.pop(); return `<div class="kicker">+ ADIM ${String(openSteps().findIndex(x => x.k === step) + 1).padStart(2, "0")} / ${String(openSteps().length).padStart(2, "0")}</div><h1>${w.length ? w.join(" ") + " " : ""}<span class="hl">${last}</span></h1>${sub ? `<p class="sub">${sub}</p>` : ""}`; };
+const RATIO_ICON = { "9:16": [9, 15], "4:5": [11, 14], "16:9": [17, 10], "1:1": [13, 13] };
+const ratioIcon = f => { const [w, h] = RATIO_ICON[f] || [13, 13]; return `<svg aria-hidden="true" width="20" height="18" viewBox="0 0 20 18" style="flex:none"><rect x="${(20 - w) / 2}" y="${(18 - h) / 2}" width="${w}" height="${h}" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`; };
 
 VIEWS.w1 = () => { const q = Q(); const curQ = QUICK.find(([pk, ik]) => P.platform === pk && P.placement === ik);
   return stepHead("Birkaç soru", "Yanıtlarınıza göre sadece gereken adımlar açılır; diğerleri soldaki menüde kapalı görünür. Yanıtları istediğiniz zaman değiştirebilirsiniz.")
-  + `<div class="card qcard"><div class="qt"><span class="qn">1</span>Reklam nerede yayınlanacak?</div><div class="chips">${QUICK.map(([pk, ik, t]) => { const f = PLATFORMS[pk].items.find(x => x[0] === ik)[2]; return `<button class="chip ${curQ && curQ[0] === pk && curQ[1] === ik ? "on" : ""}" data-act="setPlace" data-p="${pk}" data-i="${ik}">${t}<small>${f}</small></button>`; }).join("")}</div>
+  + `<div class="card qcard"><div class="qt"><span class="qn">Q.01</span>Reklam nerede yayınlanacak?</div><div class="chips">${QUICK.map(([pk, ik, t]) => { const f = PLATFORMS[pk].items.find(x => x[0] === ik)[2]; return `<button class="chip ${curQ && curQ[0] === pk && curQ[1] === ik ? "on" : ""}" data-act="setPlace" data-p="${pk}" data-i="${ik}">${ratioIcon(f)}${t}<small>${f}</small></button>`; }).join("")}</div>
     <div class="qt" style="margin-top:16px;font-size:15px">Video kaç saniye olsun?</div><div class="chips">${[10, 15, 20, 30].map(d => `<button class="chip ${P.duration == d ? "on" : ""}" data-act="setDur" data-v="${d}">${d} sn</button>`).join("")}</div></div>`
-  + QUESTIONS.map(([k, t, yes, no], i) => `<div class="card qcard"><div class="qt"><span class="qn">${i + 2}</span>${t}</div><div class="choice">
+  + QUESTIONS.map(([k, t, yes, no], i) => `<div class="card qcard"><div class="qt"><span class="qn">Q.0${i + 2}</span>${t}</div><div class="choice">
       <button data-act="qset" data-k="${k}" data-v="1" class="${q[k] === true ? "on" : ""}"><b>${yes[0]}</b><small>${yes[1]}</small></button>
       <button data-act="qset" data-k="${k}" data-v="0" class="${q[k] === false ? "on" : ""}"><b>${no[0]}</b><small>${no[1]}</small></button></div></div>`).join("")
   + (qDone() ? "" : `<div class="small muted" style="margin:-4px 0 12px">Devam etmek için tüm soruları yanıtlayın.</div>`) + navBar("w1", qDone()); };
