@@ -15,6 +15,9 @@ async function claude(content, { system, maxTokens = 3000 } = {}) {
   const u = j.usage || {}; logCost("claude", "Claude yönetmen", (u.input_tokens || 0) * 3e-6 + (u.output_tokens || 0) * 15e-6);
   return (j.content || []).filter(c => c.type === "text").map(c => c.text).join("\n");
 }
+/* JSON isteyen yönetmen çağrısı: cevap yarım kalırsa (token sınırı) daha yüksek sınırla bir kez daha dener */
+async function claudeJSON(content, opts = {}) { let mt = opts.maxTokens || 2000;
+  for (let k = 0; k < 2; k++) { const t = await claude(content, { ...opts, maxTokens: mt }); try { return parseJSON(t); } catch (e) { if (k) throw new Error("Yönetmenin cevabı okunamadı, lütfen tekrar deneyin."); mt = Math.min(8000, mt * 2); } } }
 function parseJSON(t) { const m = t.match(/```(?:json)?\s*([\s\S]*?)```/); const s = m ? m[1] : t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1); return JSON.parse(s); }
 async function blobB64(id, max = 768) {
   const im = await loadImg(id); const s = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement("canvas");
@@ -73,7 +76,7 @@ Brand name if known: ${P.brand || "unknown — read it from the product photo/lo
 Return ONLY JSON:
 {"brand":"brand name as printed on product or in brief, else empty","product_names":["TR short product name per product, in order"],"claims":["TR badge text, max 3 words each, max 3 items, ONLY features stated in the brief or printed on the product"],"setting":"EN one line","end_text":"TR short slogan for the end card (max 6 words)","shots":[{"title":"TR short title","desc":"TR one sentence for the client describing what we see and what happens in the shot","dur":3.5,"move":"one of ${Object.keys(MOVE_EN).join("|")}","product":0,"people":[],"claim":"","frame_prompt":"EN","motion_prompt":"EN"}]}` });
   wlog("AI yönetmen planı yazıyor…");
-  const plan = parseJSON(await claude(content, { system: DIRECTOR_RULES, maxTokens: 4000 }));
+  const plan = await claudeJSON(content, { system: DIRECTOR_RULES, maxTokens: 6000 });
   P.setting = plan.setting || P.setting; if (!P.brand && plan.brand) P.brand = plan.brand; (plan.product_names || []).forEach((n, k) => { if (prods[k] && !prods[k].name && n) prods[k].name = n; }); P.aiClaims = (plan.claims || []).map(c => String(c).trim()).filter(Boolean).slice(0, 3); if (!P.endText && plan.end_text) P.endText = plan.end_text;
   const target = P.duration - 2; let sum = plan.shots.reduce((a, s) => a + (+s.dur || 3), 0);
   w.shots = plan.shots.map(s => ({ id: uid(), title: s.title, dur: +((+s.dur || 3) * target / sum).toFixed(1), move: MOVE_EN[s.move] ? s.move : "push",
@@ -96,7 +99,7 @@ async function makeFrame(ws, render) {
     const content = [{ type: "text", text: "Product reference photo(s):" }]; for (const b of refs.slice(0, 2)) content.push(imgPart(await blobB64(b)));
     content.push({ type: "text", text: `Generated opening frame for shot "${ws.title}" (intended: ${prompt}):` }, imgPart(await blobB64(fid, 900)));
     content.push({ type: "text", text: `Review it like a strict ad director. Check: product identical to reference (shape, colors, logo, printed text legible and correct), composition fits ${P.format}, product large and clear, photoreal, no added text or artifacts, nothing glowing. The opening pose must be physically plausible for the motion that follows${W().interp ? ` (client direction: ${W().interp.text})` : ""}: e.g. shoes meant to walk or run must be in a real mid-stride contact pose, not floating or side by side in the air — score at most 4 if not. Return ONLY JSON {"score":0-10,"ok":true|false,"issues":"TR short","better_prompt":"EN improved frame prompt if not ok"}` });
-    let rv; try { rv = parseJSON(await claude(content, { system: DIRECTOR_RULES, maxTokens: 800 })); } catch { rv = { score: 6, ok: true, issues: "" }; }
+    let rv; try { rv = await claudeJSON(content, { system: DIRECTOR_RULES, maxTokens: 1800 }); } catch { rv = { score: 6, ok: true, issues: "" }; }
     if (!best || rv.score > best.score) best = { fid, score: rv.score, issues: rv.issues };
     wlog(`${ws.title}: kare puanı ${rv.score}/10${rv.ok ? "" : " — " + (rv.issues || "")}`);
     if (rv.ok && rv.score >= 7) break;
@@ -110,7 +113,7 @@ async function pool(items, n, fn) { const q = [...items]; await Promise.all(Arra
 async function makeVideo(ws, rerender) {
   let motion = ws.motionPrompt; const gen = Math.max(5, Math.ceil(ws.dur + 1.5)); let best = null; const note = ws.userNote;
   if (note) { ws.status = "notunuz işleniyor"; rerender();
-    try { const r = parseJSON(await claude([{ type: "text", text: `Shot: "${ws.title}". Current motion prompt (EN): ${motion}\nThe client watched the previous video and wrote (TR): "${note}"\nRewrite the motion prompt so the new video fixes exactly these points while keeping the shot's intent and product fidelity. Return ONLY JSON {"motion":"EN motion prompt"}` }], { system: DIRECTOR_RULES, maxTokens: 500 })); if (r.motion) motion = r.motion; }
+    try { const r = await claudeJSON([{ type: "text", text: `Shot: "${ws.title}". Current motion prompt (EN): ${motion}\nThe client watched the previous video and wrote (TR): "${note}"\nRewrite the motion prompt so the new video fixes exactly these points while keeping the shot's intent and product fidelity. Return ONLY JSON {"motion":"EN motion prompt"}` }], { system: DIRECTOR_RULES, maxTokens: 1500 }); if (r.motion) motion = r.motion; }
     catch { motion += ` Client feedback to fix: ${note}.`; } wlog(`${ws.title}: notunuzla yeniden üretiliyor — "${note}"`); }
   for (let k = ws.resume && ws.jobId ? Math.max(0, (ws.vtries || 1) - 1) : ws.vtries || 0; k < MAX_VIDEO_TRIES; k++) {
     ws.vtries = k + 1; ws.status = k ? "video yeniden üretiliyor" : "video üretiliyor"; save(); rerender();
@@ -128,7 +131,7 @@ async function makeVideo(ws, rerender) {
     content.push({ type: "text", text: `Frames of the generated ${duration.toFixed(1)} s clip for shot "${ws.title}", sampled at ${times.map(t => t.toFixed(1)).join(", ")} s. Planned camera: ${MOVE_EN[ws.move]}. The edit uses ${ws.dur} s of it.${note ? ` The client rejected the previous version because (TR): "${note}" — fail the clip if these problems are still visible.` : ""}` });
     frames.forEach(f => content.push(imgPart(f)));
     content.push({ type: "text", text: `Review strictly: product stays identical (logo/text legible, no morphing), motion looks natural and physically plausible, no glowing parts, no warped hands/faces, no added text.${W().interp ? ` The client approved this direction: "${W().interp.text}" — if the motion does not match it (e.g. shoes hop, bounce, float or slide instead of a natural running/walking gait), score at most 4.` : ""} Always write "issues" in Turkish when score < 8. Choose the best start second for a ${ws.dur} s cut (0 to ${(duration - ws.dur).toFixed(1)}). Return ONLY JSON {"score":0-10,"ok":true|false,"start":0.0,"issues":"TR short","better_motion":"EN improved motion prompt if not ok"}` });
-    let rv; try { rv = parseJSON(await claude(content, { system: DIRECTOR_RULES, maxTokens: 700 })); } catch { rv = { score: 6, ok: true, start: 0.3 }; }
+    let rv; try { rv = await claudeJSON(content, { system: DIRECTOR_RULES, maxTokens: 1800 }); } catch { rv = { score: 6, ok: true, start: 0.3 }; }
     const start = clamp(+rv.start || 0, 0, Math.max(0, duration - ws.dur - 0.05));
     if (!best || rv.score > best.score) best = { blob, duration, score: rv.score, start, issues: rv.issues };
     wlog(`${ws.title}: video puanı ${rv.score}/10${rv.ok ? "" : " — " + (rv.issues || "")}`);
@@ -332,8 +335,8 @@ VIEWS.w2 = VIEWS.w1; VIEWS.w3 = VIEWS.w1;
 /* ---------- eylemler ---------- */
 async function regenFrame(i, note) { const w = W(); const s = w.shots[i]; wzBusy = true; s.prevFrame = s.frame || s.prevFrame; s.frame = null; s.tries = 0; s.error = null; s.video = null; s.vtries = 0; w.stage = "board"; w.final = null; render();
   try { if (note) { s.note = note; s.status = "sahne düzenleniyor"; render();
-      const out = parseJSON(await claude([{ type: "text", text: `Shot to revise: ${JSON.stringify({ title: s.title, move: s.move, frame_prompt: s.framePrompt, motion_prompt: s.motionPrompt })}\nClient request (Turkish): ${note}\nReturn ONLY JSON {"title":"TR","move":"${Object.keys(MOVE_EN).join("|")}","frame_prompt":"EN","motion_prompt":"EN"}` }], { system: DIRECTOR_RULES, maxTokens: 900 }));
-      Object.assign(s, { title: out.title || s.title, move: MOVE_EN[out.move] ? out.move : s.move, framePrompt: out.frame_prompt || s.framePrompt, motionPrompt: out.motion_prompt || s.motionPrompt }); }
+      const out = await claudeJSON([{ type: "text", text: `${w.interp ? `Confirmed creative direction for the whole ad: ${w.interp.text} — ${w.interp.brief_en || ""}\n` : ""}Shot to revise: ${JSON.stringify({ title: s.title, desc: s.desc, move: s.move, frame_prompt: s.framePrompt, motion_prompt: s.motionPrompt })}\nClient request (any language): ${note}\nApply the client's request precisely, keep everything else. Return ONLY JSON {"title":"TR","desc":"TR one sentence","move":"${Object.keys(MOVE_EN).join("|")}","frame_prompt":"EN","motion_prompt":"EN"}` }], { system: DIRECTOR_RULES, maxTokens: 2500 });
+      Object.assign(s, { title: out.title || s.title, desc: out.desc || s.desc, move: MOVE_EN[out.move] ? out.move : s.move, framePrompt: out.frame_prompt || s.framePrompt, motionPrompt: out.motion_prompt || s.motionPrompt }); }
     await makeFrame(s, wzRender); s.note = ""; } catch (e) { s.error = e.message; if (!s.frame && s.prevFrame) { s.frame = s.prevFrame; s.prevFrame = null; } toast(e.message, 7000); } finally { wzBusy = false; save(); render(); } }
 async function wzSetFrame(i, file) { if (!file || !file.type.startsWith("image/")) { toast("Lütfen bir görsel dosyası seçin."); return; } const w = W(); const s = w.shots[i];
   s.prevFrame = s.frame || s.prevFrame; s.frame = await putBlob(file); s.frameScore = null; s.frameIssues = ""; s.video = null; s.vtries = 0; s.frameSource = hfWz === i ? "Higgsfield · Nano Banana" : "yüklendi"; hfWz = null; w.stage = "board"; w.final = null; save(); render(); toast(`Sahne ${i + 1} karesi değiştirildi`); }
@@ -819,7 +822,7 @@ Before anything is generated, confirm with the client what they mean, like a sea
 Also judge feasibility with today's image-to-video models. If the literal brief is likely to fail (e.g. objects moving with no body, readable text in motion, complex hand interaction, liquids, crowds), say so in one short Turkish sentence in "risk" and put the safest version that still delivers the same feeling FIRST, marked recommended. If the brief is clear and safe, give just one option.
 IMPORTANT: write "risk", "label" and "text" in the SAME LANGUAGE the client's brief is written in (Turkish brief → Turkish, English brief → English, etc.).
 Return ONLY JSON {"risk":"one short sentence or empty","options":[{"label":"2-4 words","text":"one or two short sentences: what the viewer will see","recommended":true,"brief_en":"EN creative direction for the director: subject, how it moves physically, framing, mood, setting"}]} (max 3 options)` });
-  const r = parseJSON(await claude(content, { system: DIRECTOR_RULES, maxTokens: 1200 }));
+  const r = await claudeJSON(content, { system: DIRECTOR_RULES, maxTokens: 2000 });
   w.interpAsk = { risk: r.risk || "", options: (r.options || []).slice(0, 3), for: w.brief }; save();
 }
 function interpCard() { const w = W(), a = w.interpAsk; if (!a) return "";
