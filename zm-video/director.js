@@ -256,7 +256,7 @@ function progressHTML() { const w = W(); if (!w.running && !wzBusy) return ""; c
   const cur = steps.map(s => s[0]).indexOf(w.phase); const el = Math.round((Date.now() - (w.startedAt || Date.now())) / 1000);
   return `<div class="card progcard"><div class="prog">${steps.map(([k, t, d], i) => `<div class="pst ${i < cur ? "done" : i === cur ? "now" : ""}"><b>${i < cur ? "✓" : i + 1}</b><div>${t}<div class="small muted">${d}</div></div></div>`).join("")}</div>
     <div class="small muted" style="margin-top:10px">${Math.floor(el / 60)} dk ${el % 60} sn · Sekmeyi açık bırakın; bitince sesli ve bildirimle haber verilir.</div></div>`; }
-const logDetails = () => `<details class="wzdet"><summary>Ayrıntılar</summary><div class="wzlog" id="wzlog">${logHTML()}</div></details>`;
+const logDetails = () => `<details class="wzdet" ${step === "w2" || step === "w1" ? "open" : ""}><summary>Ayrıntılar</summary><div class="wzlog" id="wzlog">${logHTML()}</div></details>`;
 setInterval(() => { const c = document.querySelector(".progcard"); if (c && P && (wzBusy || W().running)) c.outerHTML = progressHTML(); }, 3000);
 
 let hfWz = null;
