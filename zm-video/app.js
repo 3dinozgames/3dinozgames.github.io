@@ -31,7 +31,8 @@ async function putBlob(blob) { const id = "b_" + uid(); await DB.put("blobs", id
 async function getBlob(id) { return id ? DB.get("blobs", id) : null; }
 async function blobURL(id) { if (!id) return ""; if (urlCache.has(id)) return urlCache.get(id); const b = await getBlob(id); if (!b) return ""; const u = URL.createObjectURL(b); urlCache.set(id, u); return u; }
 /* <img data-blob="id"> öğelerini doldurur */
-async function hydrate(root = document) { for (const el of root.querySelectorAll("[data-blob]")) { const id = el.dataset.blob; if (!id) continue; const u = await blobURL(id); if (u && el.getAttribute("src") !== u) el.src = u; } }
+async function hydrate(root = document) { for (const el of root.querySelectorAll("[data-blob]")) { const id = el.dataset.blob; if (!id) continue; const u = await blobURL(id); if (u && el.getAttribute("src") !== u) el.src = u; }
+  for (const el of root.querySelectorAll("[data-poster]")) { const u = await blobURL(el.dataset.poster); if (u) el.poster = u; } }
 
 /* ---------- ayarlar ---------- */
 const DEFAULT_TEMPLATES = {
@@ -453,11 +454,10 @@ function updateCost() { if (!P) { $("#costBadge").textContent = ""; $("#costBadg
 function renderTop() {
   $("#curProj").innerHTML = P && step !== "home" ? `<span class="muted">Açık proje:</span> <b>${esc(P.name)}</b>` : "";
   $("#myProj").classList.toggle("on", step === "home");
-  const adv = STEPS.map(([k, n], i) => (k === "models" || k === "outfits") && !P?.useModels ? `<a class="off"><b>${i + 1}</b>${n}</a>` : `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}${(k === "prod" || k === "edit") && !P.boardApproved ? ' <span>🔒</span>' : ""}</a>`).join("");
   const wz = [["w1", "Brief"], ["w2", "Storyboard"], ["w3", "Video"]];
   $("#steps").innerHTML = `<a data-step="home" class="${step === "home" ? "on" : ""}"><b>📁</b>Projelerim</a>` + (P && step !== "home" ? `<div class="navproj">${esc(P.name)}</div>`
     + wz.map(([k, n], i) => `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}</a>`).join("")
-    + `<details class="navadv" ${STEPS.some(s => s[0] === step) ? "open" : ""}><summary>Gelişmiş ayarlar</summary>${adv}</details>` : "");
+    : "");
   updateCost();
 }
 const DEMO_HELP = {
@@ -471,11 +471,11 @@ const DEMO_HELP = {
 };
 function demoBanner() {
   if (!P?.isDemo || !DEMO_HELP[step]) return "";
-  const order = STEPS.map(s => s[0]).filter(k => DEMO_HELP[k] && (P.useModels || (k !== "models" && k !== "outfits"))); const nx = order[order.indexOf(step) + 1];
+  const order = ["w1", "w2", "w3"]; const nx = order[order.indexOf(step) + 1];
   return `<div class="demobanner"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="tag demo">DEMO REHBERİ</span><div style="flex:1"><b>${DEMO_HELP[step][0]}:</b> ${DEMO_HELP[step][1]}</div>
-    ${nx ? `<button class="sm" data-step="${nx}">Sonraki: ${DEMO_HELP[nx][0]} →</button>` : ""}</div></div>`;
+    ${nx ? `<button class="sm" data-step="${nx}">Sonraki: ${DEMO_HELP[nx][0]} →</button>` : ""}<button class="sm ghost" data-act="fromDemo" data-id="${P.id}">Bu örnekten kendi projemi başlat</button></div></div>`;
 }
-function render() { if (!P) step = "home"; if ((step === "models" || step === "outfits") && !P.useModels) step = "proj"; renderTop(); const v = $("#view"); v.innerHTML = demoBanner() + VIEWS[step](); hydrate(v); afterRender[step]?.(); }
+function render() { if (!P) step = "home"; if (STEPS.some(s => s[0] === step)) step = "w1"; renderTop(); const v = $("#view"); v.innerHTML = demoBanner() + VIEWS[step](); hydrate(v); afterRender[step]?.(); }
 
 const fileBtn = (act, label, accept = "image/*", extra = "", multiple = false) => `<label class="row" style="display:inline-flex;margin:0"><span class="btn">${label}</span><input type="file" hidden accept="${accept}" data-file="${act}" ${extra} ${multiple ? "multiple" : ""}></label>`;
 const img = (id, cls = "thumb") => id ? `<img class="${cls}" data-blob="${id}">` : `<div class="${cls}" style="display:grid;place-items:center;color:var(--mut)">görsel yok</div>`;
@@ -496,6 +496,7 @@ const PLATFORMS = {
 };
 const fmtDate = t => t ? new Date(t).toLocaleString("tr", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 function projStatus(p) {
+  if (p.wz?.running) return ["warn", "Üretiliyor…"];
   if (p.exports?.length) return ["ok", "Video hazır"];
   if (p.shots?.some(s => s.takes?.some(t => t.blob))) return ["warn", "Üretimde"];
   if (p.boardApproved) return ["ok", "Storyboard onaylı"];
@@ -507,14 +508,14 @@ const VIEWS = {
   home: () => `<h1>Projelerim</h1><p class="sub">Oluşturduğunuz tüm reklam projeleri burada. Devam etmek için bir projeye tıklayın.</p>
     <div class="card row"><input type="text" id="newName" placeholder="Yeni proje adı, ör. Lumberjack kış reklamı" style="flex:1;min-width:240px"><button data-act="createProj">+ Yeni proje oluştur</button></div>
     ${projects.length ? `<div class="projgrid">${projects.map(p => { const [cls, st] = projStatus(p); const thumbs = (p.products || []).filter(x => x.img).slice(0, 3); const ex = p.exports?.[0];
-      return `<div class="pcard" data-act="openProj" data-id="${p.id}">
+      return `<div class="pcard ${p.isDemo ? "demo" : ""}" data-act="openProj" data-id="${p.id}">
         <div class="pthumb">${ex ? `<video data-blob="${ex.blob}" muted playsinline preload="metadata"></video>` : thumbs.length ? thumbs.map(x => `<img data-blob="${x.cutout || x.img}">`).join("") : `<span class="muted">Görsel yok</span>`}</div>
-        <div class="pbody"><div class="row" style="flex-wrap:nowrap">${p.isDemo ? `<span class="tag demo">DEMO</span>` : ""}<b class="pname">${esc(p.name)}</b><div class="grow"></div><span class="tag ${cls}">${st}</span></div>
+        <div class="pbody"><div class="row" style="flex-wrap:nowrap">${p.isDemo ? `<span class="tag demo">ÖRNEK PROJE</span>` : ""}<b class="pname">${esc(p.name)}</b><div class="grow"></div><span class="tag ${cls}">${st}</span></div>
           <div class="muted small">${esc(p.brand || "Marka girilmedi")} · ${p.format} · ${p.duration} sn</div>
           <div class="muted small">${(p.products || []).filter(x => x.img).length} ürün · ${(p.shots || []).length} sahne · ${(p.exports || []).length} video</div>
           <div class="muted small">Son değişiklik: ${fmtDate(p.updated || p.created)}</div>
           <div class="row" style="margin-top:10px"><button data-act="openProj" data-id="${p.id}">Aç</button><button class="ghost sm" data-act="dupProjId" data-id="${p.id}">Kopyala</button>${p.isDemo ? `<button class="ghost sm" data-act="resetDemo" data-id="${p.id}">Demoyu sıfırla</button>` : `<button class="danger sm" data-act="delProjId" data-id="${p.id}">Sil</button>`}</div>
-          ${p.isDemo ? `<div class="small" style="margin-top:8px;color:var(--mut)">Paneli tanımak ve denemek için hazır örnek. İstediğiniz gibi değiştirin; "Demoyu sıfırla" ile ilk haline döner.</div>` : ""}</div></div>`; }).join("")}</div>`
+          ${p.isDemo ? `<div class="small" style="margin-top:8px;color:var(--mut)">Paneli tanımak için hazır örnek. Kendi reklamınız için "Bu örnekten başla"ya basın; ürün, logo ve tarif yeni projenize kopyalanır.</div><button data-act="fromDemo" data-id="${p.id}" style="margin-top:10px;width:100%">Bu örnekten kendi projemi başlat →</button>` : ""}</div></div>`; }).join("")}</div>`
     : `<div class="card" style="text-align:center;padding:40px"><div style="font-size:18px;margin-bottom:6px">Henüz proje yok</div><div class="muted">Yukarıdan bir ad yazıp ilk projenizi oluşturun.</div></div>`}`,
 
   proj: () => `

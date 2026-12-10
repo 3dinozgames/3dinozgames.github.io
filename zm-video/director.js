@@ -68,7 +68,7 @@ People in the ad: ${P.useModels && P.models.length ? `yes — use the listed peo
 Verified claims you may use: ${JSON.stringify(verifiedClaims())}
 Return ONLY JSON:
 {"setting":"EN one line","end_text":"TR short slogan for the end card (max 6 words)","shots":[{"title":"TR short title","dur":3.5,"move":"one of ${Object.keys(MOVE_EN).join("|")}","product":0,"people":[],"claim":"","frame_prompt":"EN","motion_prompt":"EN"}]}` });
-  wlog("Claude storyboard'u planlıyor…");
+  wlog("AI yönetmen planı yazıyor…");
   const plan = parseJSON(await claude(content, { system: DIRECTOR_RULES, maxTokens: 4000 }));
   P.setting = plan.setting || P.setting; if (!P.endText && plan.end_text) P.endText = plan.end_text;
   const target = P.duration - 2; let sum = plan.shots.reduce((a, s) => a + (+s.dur || 3), 0);
@@ -88,7 +88,7 @@ async function makeFrame(ws, render) {
     ws.tries = k + 1; ws.status = k ? `kare yeniden üretiliyor (${k + 1}/${MAX_FRAME_TRIES})` : "kare üretiliyor"; save(); render();
     const ppl = (ws.people || []).map(mid => { const m = byId(P.models, mid); const o = outfitFor(mid); return m ? `${m.name || "person"} (${m.desc || "as in reference"}) wearing ${o?.desc || "the outfit in the reference"}` : ""; }).filter(Boolean).join("; ");
     const fid = await genImage(`${ASPECT_EN[P.format]} opening frame of a video ad. ${prompt}${ppl ? ` People: ${ppl}; same face, body and outfit as their reference images.` : ""}${fidelity}`, refs, P.format, `Sahne: ${ws.title} kare`);
-    ws.status = "Claude kareyi kontrol ediyor"; save(); render();
+    ws.status = "kare kontrol ediliyor"; save(); render();
     const content = [{ type: "text", text: "Product reference photo(s):" }]; for (const b of refs.slice(0, 2)) content.push(imgPart(await blobB64(b)));
     content.push({ type: "text", text: `Generated opening frame for shot "${ws.title}" (intended: ${prompt}):` }, imgPart(await blobB64(fid, 900)));
     content.push({ type: "text", text: `Review it like a strict ad director. Check: product identical to reference (shape, colors, logo, printed text legible and correct), composition fits ${P.format}, product large and clear, photoreal, no added text or artifacts, nothing glowing. Return ONLY JSON {"score":0-10,"ok":true|false,"issues":"TR short","better_prompt":"EN improved frame prompt if not ok"}` });
@@ -112,9 +112,9 @@ async function makeVideo(ws, rerender) {
     const id = await submit("video", buildVideo(vm, { prompt, startUrl, refUrls: [], videoUrls: [], dur: gen, mode: "final" }), `Sahne: ${ws.title} video`, gen * vm.final);
     const j = await waitResult(id, st => { ws.status = "video: " + st; rerender(); });
     const blob = await fetchToBlob(resultURL(j));
-    ws.status = "Claude videoyu izliyor"; save(); rerender();
+    ws.status = "video kontrol ediliyor"; save(); rerender();
     const times = [0.2, gen * 0.25, gen * 0.5, gen * 0.75, gen - 0.2]; let frames, duration;
-    try { ({ frames, duration } = await videoFrames(blob, times)); } catch (e) { wlog(`${ws.title}: video önizlenemedi, kontrol atlandı`); best = { blob, duration: gen, score: 0, start: 0.3, issues: "" }; break; }
+    try { ({ frames, duration } = await videoFrames(blob, times)); } catch (e) { wlog(`${ws.title}: video otomatik kontrol edilemedi — lütfen izleyin`); best = { blob, duration: gen, score: 0, start: 0.3, issues: "", unchecked: true }; break; }
     const content = [{ type: "text", text: "Product reference:" }, imgPart(await blobB64(shotRefs(ws)[0]))];
     content.push({ type: "text", text: `Frames of the generated ${duration.toFixed(1)} s clip for shot "${ws.title}", sampled at ${times.map(t => t.toFixed(1)).join(", ")} s. Planned camera: ${MOVE_EN[ws.move]}. The edit uses ${ws.dur} s of it.` });
     frames.forEach(f => content.push(imgPart(f)));
@@ -126,7 +126,7 @@ async function makeVideo(ws, rerender) {
     if (rv.ok && rv.score >= 7) break;
     if (rv.better_motion) motion = rv.better_motion;
   }
-  Object.assign(ws, { video: best.blob, videoLen: best.duration, trimIn: best.start, videoScore: best.score, videoIssues: best.score >= 7 ? "" : best.issues, status: "video hazır" }); save(); rerender();
+  Object.assign(ws, { video: best.blob, videoLen: best.duration, trimIn: best.start, videoScore: best.score, videoIssues: best.score >= 7 ? "" : best.issues, videoChecked: !best.unchecked, status: "video hazır" }); save(); rerender();
 }
 /* sihirbaz sahnelerini panelin klasik yapısına aktar (kurgu motoru ve gelişmiş adımlar bunu kullanır) */
 function syncShots() {
@@ -138,31 +138,48 @@ function syncShots() {
 
 /* ---------- akışlar ---------- */
 async function runBoard() {
-  if (wzBusy) return; wzBusy = true;
-  try { const w = W(); await prepModels(); if (!w.shots.length) await planStoryboard(); wzRender();
-    await pool(w.shots.filter(s => !s.frame), 3, ws => makeFrame(ws, wzRender)); w.stage = "board"; wlog("Storyboard hazır — kontrol edip onaylayın"); }
-  catch (e) { wlog("Hata: " + e.message); toast(e.message, 8000); } finally { wzBusy = false; save(); wzRender(); }
+  if (wzBusy) return; wzBusy = true; const w = W(); w.running = true; w.phase = "plan"; w.startedAt = Date.now(); save(); let ok = false;
+  try { await prepModels(); if (!w.shots.length) await planStoryboard(); w.phase = "frames"; wzRender();
+    await pool(w.shots.filter(s => !s.frame), 3, ws => makeFrame(ws, wzRender)); w.stage = "board"; wlog("Storyboard hazır — kontrol edip onaylayın"); ok = true; }
+  catch (e) { wlog("Hata: " + e.message); toast(e.message, 8000); } finally { wzBusy = false; w.running = false; w.phase = ""; save(); wzRender(); if (ok) notifyDone("Storyboard hazır", "Kareleri kontrol edip onaylayın."); }
 }
 async function runVideos() {
-  if (wzBusy) return; wzBusy = true; const w = W();
+  if (wzBusy) return; wzBusy = true; const w = W(); w.running = true; w.phase = "videos"; w.startedAt = Date.now(); w.userOK = false; let ok = false;
   try { w.stage = "video"; save(); step = "w3"; render();
     await pool(w.shots.filter(s => !s.video), 4, ws => makeVideo(ws, wzRender));
     if (w.shots.some(s => !s.video)) throw new Error("Bazı sahnelerin videosu üretilemedi; sahnenin yanındaki 'Tekrar dene' ile yeniden deneyin.");
-    syncShots(); wlog("Montaj yapılıyor (Kampanya şablonu)…"); w.status = "montaj"; wzRender();
+    syncShots(); wlog("Montaj yapılıyor (Kampanya şablonu)…"); w.status = "montaj"; w.phase = "edit"; wzRender();
     P.editStyle ||= "campaign"; const id = await exportVideo(P.format, 1, m => { w.status = m; const el = document.getElementById("wzstat"); if (el) el.textContent = m; });
-    w.final = id; w.status = ""; wlog("Reklam hazır ✓"); }
-  catch (e) { wlog("Hata: " + e.message); toast(e.message, 8000); } finally { wzBusy = false; save(); wzRender(); }
+    w.final = id; w.status = ""; wlog(w.shots.every(s => s.videoChecked) ? "Reklam hazır ✓" : "Reklam hazır — kontrol edilemeyen sahneler var, lütfen izleyin"); ok = true; }
+  catch (e) { wlog("Hata: " + e.message); toast(e.message, 8000); } finally { wzBusy = false; w.running = false; w.phase = ""; save(); wzRender(); if (ok) notifyDone("Reklam videosu hazır", "İzleyip indirebilirsiniz."); }
 }
 function wzRender() { if (["w1", "w2", "w3"].includes(step)) render(); }
 
+
+/* ---------- bildirim ---------- */
+function notifyDone(title, body) {
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.18].forEach((t, k) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = k ? 880 : 660; g.gain.setValueAtTime(0.0001, a.currentTime + t); g.gain.exponentialRampToValueAtTime(0.2, a.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + t + 0.16); o.connect(g).connect(a.destination); o.start(a.currentTime + t); o.stop(a.currentTime + t + 0.2); }); } catch { }
+  try { if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification("ZM Video · " + title, { body, icon: "logo.png" }); } catch { }
+  toast(title + " — " + body, 6000);
+}
+function askNotify() { try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch { } }
+
 /* ---------- görünümler ---------- */
-const est = () => { const w = W(); const n = w.shots.length || 4; const vm = MODELS.video[P.videoModel] || MODELS.video.seedance_2_5; return { video: n * 5 * vm.final, worst: n * 5 * vm.final * MAX_VIDEO_TRIES }; };
-function modelsCard() {
+const est = () => { const w = W(); const n = w.shots.length || 4; const vm = MODELS.video[P.videoModel] || MODELS.video.seedance_2_5; return { video: n * 5 * vm.final, worst: n * 5 * vm.final * MAX_VIDEO_TRIES, min: Math.max(4, Math.round(n * 1.5 + 2)) }; };
+const EX_BRIEFS = [
+  ["Kışlık bot", "15 saniyelik Reels. Karlı çam ormanı, altın saat ışığı. Botun su geçirmezliği ve sağlamlığı öne çıksın; sakin, premium bir hava."],
+  ["Spor ayakkabı", "İstanbul sokaklarında, akşamüstü. Ayakkabı yakın planlarla, enerjik ve şehirli; genç bir kitleye hitap etsin."],
+  ["Kozmetik", "Beyaz mermer zemin, yumuşak sabah ışığı. Ürünün dokusu ve ambalajı net görünsün; temiz, zarif ve sakin bir his."],
+];
+const scoreTag = s => s.frameScore == null ? (s.frame && /yüklendi|Higgsfield/.test(s.frameSource || "") ? `<span class="tag">Sizin kareniz</span>` : "")
+  : s.frameScore >= 7 ? `<span class="tag ok">Onaya hazır</span>` : s.frameScore >= 5 ? `<span class="tag warn">Kontrol edin</span>` : `<span class="tag bad">Sorunlu</span>`;
+const fileName = (fmt) => [P.brand, P.products.find(p => p.img)?.name, fmt.replace(":", "x")].filter(Boolean).join("_").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/-+/g, "-") + ".mp4";
+
+function modelsInner() {
   if (!P.models.length) { P.models.push({ id: uid(), name: "", desc: "", photo: null, sheet: null }); save(); }
   const prodOpts = p => `<option value="">— ürün seç —</option>` + P.products.filter(x => x.img).map(x => `<option value="${x.id}" ${p === x.id ? "selected" : ""}>${esc(x.name || "ürün")}</option>`).join("");
   for (const m of P.models) if (!outfitFor(m.id)) P.outfits.push({ id: uid(), modelId: m.id, desc: "", img: null, productId: P.products.find(x => x.img)?.id || "" });
-  return `<div class="card"><h2 class="ct"><span class="no">D</span>Mankenler</h2>
-    <p class="muted small" style="margin-top:0">Her manken için fotoğraf yükleyin ya da tarif edin; kıyafetini fotoğrafla ya da tarifle verin. Fotoğraf yoksa Claude tariften baştan ayağa bir manken ve kombin görseli üretir; manken her sahnede aynı yüz, kıyafet ve ayakkabıyla kalır.</p>
+  return `<p class="muted small">Her manken için fotoğraf yükleyin ya da tarif edin. Fotoğraf yoksa tariften baştan ayağa bir manken ve kombin görseli üretilir; manken her sahnede aynı yüz ve kıyafetle kalır.</p>
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${P.models.map((m, i) => { const o = outfitFor(m.id); const oi = P.outfits.indexOf(o);
       return `<div class="card" style="margin:0"><div class="row" style="flex-wrap:nowrap"><b>Manken ${i + 1}</b><div class="grow"></div><button class="sm danger" data-act="delItem" data-list="models" data-i="${i}">Sil</button></div>
       <div class="row" style="align-items:stretch;flex-wrap:nowrap;margin-top:8px">
@@ -171,9 +188,8 @@ function modelsCard() {
       <label>Manken (isim ve tarif)</label>${inp(`models.${i}.name`, m.name, "İsim, ör. Kerem")}
       <textarea data-bind="models.${i}.desc" style="min-height:60px;margin-top:6px" placeholder="ör. 28 yaşında, kısa koyu saçlı, hafif sakallı, atletik erkek">${esc(m.desc)}</textarea>
       <label>Kıyafeti</label>${o ? `<textarea data-bind="outfits.${oi}.desc" style="min-height:50px" placeholder="ör. haki parka, koyu gri kargo pantolon, bere">${esc(o.desc)}</textarea>
-        <label>Ayağında / üzerinde hangi ürün?</label><select data-bind="outfits.${oi}.productId">${prodOpts(o.productId)}</select>`
-        : `<button class="sm" data-act="addOutfit" data-id="${m.id}">+ Kıyafet tarif et</button>`}</div>`; }).join("")}</div>
-    <button class="sm" data-act="addModel" style="margin-top:10px">+ Manken ekle</button></div>`;
+        <label>Ayağında / üzerinde hangi ürün?</label><select data-bind="outfits.${oi}.productId">${prodOpts(o.productId)}</select>` : ""}</div>`; }).join("")}</div>
+    <button class="sm" data-act="addModel" style="margin-top:10px">+ Manken ekle</button>`;
 }
 /* fotoğrafı olmayan mankenler ve kombinler için görsel hazırla */
 async function prepModels() {
@@ -184,104 +200,186 @@ async function prepModels() {
     const o = outfitFor(m.id);
     if (o && !o.img && (o.desc || o.productId)) { const p = byId(P.products, o.productId); wlog(`${m.name || "Manken"}: kombin görseli üretiliyor`);
       o.img = await genImage(`Full-body fashion photo of the same person as the reference, wearing ${o.desc || "a casual outfit"}${p ? ` and ${p.name} exactly as in the product reference` : ""}. Standing, head to toe visible, neutral studio background, photoreal. No text.`, [m.sheet || m.photo, p?.img], "9:16", `${m.name || "manken"} kombin`); save(); }
-    else if (!o && P.products.some(x => x.img)) { /* kıyafet verilmediyse ürünle basit kombin */ }
   }
 }
-VIEWS.w1 = () => { const w = W(); if (!P.products.length) { P.products.push({ id: uid(), name: "", desc: "", img: null, imgs: [], cutout: null, claims: [{ text: "", verified: false }] }); save(); } const hasProd = P.products.some(p => p.img);
-  return `<h1>1 · Brief</h1><p class="sub">Ürünü, markayı ve istediğiniz reklamı anlatın. Gerisini Claude planlar, üretir ve kontrol eder.</p>
-  <div class="card"><h2 class="ct"><span class="no">A</span>Ürün fotoğrafları</h2>
-    <div class="row"><label style="margin:0">Kaç ürün?</label><input type="number" id="pCount" min="1" max="6" value="${P.products.length || 1}" style="width:80px"><button class="sm" data-act="setCount">Kutucukları oluştur</button></div>
-    <div class="grid" style="margin-top:10px">${P.products.map((p, i) => `<div>
-      <label class="logobox" style="width:100%;height:180px">${p.img ? `<img data-blob="${p.img}">` : `<span><b style="font-size:30px;color:var(--or)">+</b><br>Ürün ${i + 1} fotoğrafı</span>`}<input type="file" hidden multiple accept="image/*" data-file="slotProduct" data-i="${i}"></label>
-      ${inp(`products.${i}.name`, p.name, "Ürün adı, ör. Flake Hi bot")}
-      <div class="small muted" style="margin-top:6px">Doğrulanmış iddialar (videoda rozet olur):</div>
-      ${(p.claims || []).map((c, j) => `<div class="row" style="flex-wrap:nowrap"><input type="text" data-bind="products.${i}.claims.${j}.text" value="${esc(c.text)}"><label class="row small" style="margin:0"><input type="checkbox" data-check="products.${i}.claims.${j}.verified" ${c.verified ? "checked" : ""}>doğru</label></div>`).join("")}
-      <button class="sm ghost" data-act="addClaim" data-i="${i}" style="margin-top:4px">+ iddia</button></div>`).join("")}</div></div>
-  <div class="card"><h2 class="ct"><span class="no">B</span>Reklamı anlatın</h2>
-    <textarea id="wzBrief" style="min-height:110px" placeholder="ör. Lumberjack kış botu için 15 saniyelik Reels. Karlı çam ormanı, altın saat. Botun su geçirmezliği ve sağlamlığı öne çıksın. Ciddi ve premium bir hava olsun.">${esc(w.brief || "")}</textarea>
-    <div class="grid" style="margin-top:10px">
-      <div><label>Marka</label>${inp("brand", P.brand, "ör. Lumberjack")}</div>
-      <div><label>Süre (sn)</label>${inp("duration", P.duration, "", "number")}</div>
-      <div><label>Nerede yayınlanacak?</label><select data-wzplace>${Object.entries(PLATFORMS).flatMap(([k, pl]) => pl.items.map(([ik, t, f]) => `<option value="${k}|${ik}" ${P.platform === k && P.placement === ik ? "selected" : ""}>${pl.name} · ${t} (${f})</option>`)).join("")}</select></div>
-    </div>
-    <label class="row" style="margin-top:12px;font-size:15px;color:var(--tx)"><input type="checkbox" id="wzModels" ${P.useModels ? "checked" : ""}> Videoda manken olacak</label></div>
-  ${P.useModels ? modelsCard() : ""}
-  <div class="card"><h2 class="ct"><span class="no">C</span>Logo ve kapanış <span class="muted" style="font-weight:400;font-size:14px">(isteğe bağlı)</span></h2>
-    <div class="row" style="align-items:stretch">
-      <div><div class="small muted">Marka logosu</div><label class="logobox">${P.logo ? `<img data-blob="${P.logo}">` : `<span>+ Logo</span>`}<input type="file" hidden accept="image/*" data-file="logo"></label></div>
-      <div><div class="small muted">Mağaza logosu</div><label class="logobox">${P.logo2 ? `<img data-blob="${P.logo2}">` : `<span>+ Logo</span>`}<input type="file" hidden accept="image/*" data-file="logo2"></label></div>
-      <div style="flex:1;min-width:240px"><label style="margin-top:0">Kapanış sloganı</label>${inp("endText", P.endText, "Boş bırakırsanız Claude önerir")}
-        <label>Alt bilgi</label>${inp("legal", P.legal, "ör. Yapay zeka ile üretilmiştir.")}
-        <div style="margin-top:8px">${fileBtn("music", P.music ? "Müziği değiştir" : "+ Müzik", "audio/*")}</div></div></div>
-    <details style="margin-top:10px"><summary>Beğendiğiniz bir örnek reklam var mı?</summary>
-      <div class="small muted" style="margin:6px 0">Yükleyin; Claude temposunu ve kamera dilini örnek alır (markasını/kişilerini değil).</div>
-      ${fileBtn("wzRef", w.refFrames?.length ? `Örnek yüklendi (${w.refFrames.length} kare) — değiştir` : "Örnek video yükle", "video/*")}</details></div>
-  <div class="card row"><div class="muted">Sonraki adımda Claude ${P.duration - 2} saniyelik bir plan yazar ve her sahnenin karesini üretip kontrol eder (kare başı birkaç sent).</div><div class="grow"></div>
-    <button data-act="wzPlan" ${hasProd ? "" : "disabled"} style="font-size:17px;padding:13px 22px">Storyboard'u hazırla →</button></div>`; };
+function missingList() { const m = []; if (!P.products.some(p => p.img)) m.push("ürün fotoğrafı"); if (!(W().brief || "").trim()) m.push("reklamın tarifi (2. bölüm)"); return m; }
+function checkHTML() { const m = missingList(); return m.length ? `<span style="color:#ffb38a">Eksik: ${m.join(", ")}</span>` : `<span class="okline">✓ Hazır</span>`; }
+const optCard = (no, title, hint, open, body) => `<details class="card optcard" ${open ? "open" : ""}><summary><h2 class="ct"><span class="no">${no}</span>${title}<span class="muted" style="font-weight:400;font-size:14px">${hint}</span></h2></summary><div style="margin-top:10px">${body}</div></details>`;
 
+VIEWS.w1 = () => { const w = W(); if (!P.products.length) { P.products.push({ id: uid(), name: "", desc: "", img: null, imgs: [], cutout: null, claims: [{ text: "", verified: false }] }); save(); }
+  const logoOpen = !!(P.logo || P.logo2 || P.endText || P.legal); const st = P.editStyle || "campaign";
+  return `<h1>1 · Brief</h1><p class="sub">Ürünü ve istediğiniz reklamı anlatın; yalnızca ilk iki bölüm zorunlu. Gerisini yapay zekâ yönetmen planlar, üretir ve kontrol eder.</p>
+  <div class="card"><h2 class="ct"><span class="no">1</span>Ürün</h2>
+    <p class="muted small" style="margin-top:0">Kutuya tıklayıp ürün fotoğrafını yükleyin. Aynı ürünün birkaç açısını aynı kutuya ekleyebilirsiniz; farklı bir ürün için "+ Ürün ekle".</p>
+    <div class="grid">${P.products.map((p, i) => { const n = (p.imgs?.length || (p.img ? 1 : 0)); return `<div class="prodbox">
+      <label class="logobox" style="width:100%;height:180px">${p.img ? `<img data-blob="${p.img}">` : `<span><b style="font-size:30px;color:var(--or)">+</b><br>Ürün fotoğrafı</span>`}<input type="file" hidden multiple accept="image/*" data-file="slotProduct" data-i="${i}"></label>
+      <div class="row small muted" style="margin-top:4px">${n > 1 ? `${n} açı yüklendi` : n ? "1 fotoğraf · başka açı eklemek için kutuya tıklayın" : ""}<div class="grow"></div>${P.products.length > 1 ? `<button class="sm danger" data-act="wzDelProd" data-i="${i}">Kaldır</button>` : ""}</div>
+      ${inp(`products.${i}.name`, p.name, "Ürün adı, ör. Flake Hi bot")}
+      <div class="claimbox"><b class="small">Videoda rozet olarak çıkacak iddialar</b> <span class="small muted">(isteğe bağlı)</span>
+        <div class="small muted">Yalnızca kanıtlayabildiğiniz özellikleri yazın ve kutucuğu işaretleyin; işaretsiz iddialar videoya konmaz.</div>
+        ${(p.claims?.length ? p.claims : (p.claims = [{ text: "", verified: false }])).map((c, j) => `<div class="claimrow"><input type="text" data-bind="products.${i}.claims.${j}.text" value="${esc(c.text)}" placeholder="${["ör. Su geçirmez", "ör. %100 pamuk", "ör. 2 yıl garanti"][j % 3]}"><label class="row small" style="margin:4px 0 0;color:var(--tx)"><input type="checkbox" data-check="products.${i}.claims.${j}.verified" ${c.verified ? "checked" : ""}> Kanıtlayabilirim</label></div>`).join("")}
+        <button class="sm ghost" data-act="addClaim" data-i="${i}" style="margin-top:6px">+ iddia ekle</button></div></div>`; }).join("")}</div>
+    <button class="ghost" data-act="wzAddProd" style="margin-top:12px">+ Ürün ekle</button></div>
+  <div class="card"><h2 class="ct"><span class="no">2</span>Reklamı anlatın</h2>
+    <textarea id="wzBrief" style="min-height:110px" placeholder="Nerede geçsin, nasıl bir hava olsun, ürünün hangi özelliği öne çıksın? Birkaç cümle yeterli.">${esc(w.brief || "")}</textarea>
+    <div class="row small" style="margin-top:6px"><span class="muted">Örnek:</span>${EX_BRIEFS.map(([t], k) => `<button class="sm ghost" data-act="wzEx" data-i="${k}">${t}</button>`).join("")}</div>
+    <div class="grid" style="margin-top:6px">
+      <div><label>Proje adı</label>${inp("name", P.name)}</div>
+      <div><label>Marka</label>${inp("brand", P.brand, "ör. Lumberjack")}</div>
+      <div><label>Nerede yayınlanacak?</label><select data-wzplace>${Object.entries(PLATFORMS).flatMap(([k, pl]) => pl.items.map(([ik, t, f]) => `<option value="${k}|${ik}" ${P.platform === k && P.placement === ik ? "selected" : ""}>${pl.name} · ${t} (${f})</option>`)).join("")}</select></div>
+      <div><label>Süre (saniye)</label>${inp("duration", P.duration, "", "number")}</div>
+    </div></div>
+  <h2 class="optsec">İsteğe bağlı</h2>
+  ${optCard(3, "Manken", P.useModels ? " · mankenli" : " · mankensiz (yalnızca ürün)", P.useModels, `<div class="choice"><button data-act="useModels" data-v="false" class="${!P.useModels ? "on" : ""}"><b>Mankensiz</b><small>Sadece ürün çekimleri</small></button><button data-act="useModels" data-v="true" class="${P.useModels ? "on" : ""}"><b>Mankenli</b><small>Ürünü bir kişi kullansın / giysin</small></button></div>${P.useModels ? `<div style="margin-top:14px">${modelsInner()}</div>` : ""}`)}
+  ${optCard(4, "Marka ve kapanış", logoOpen ? " · eklendi" : " · logo, slogan, alt bilgi", logoOpen, `<div class="logogrid"><div>
+      <div class="row" style="align-items:stretch">
+        <div><div class="small muted">Marka logosu</div><label class="logobox">${P.logo ? `<img data-blob="${P.logo}">` : `<span>+ Logo</span>`}<input type="file" hidden accept="image/*" data-file="logo"></label>${P.logo ? `<button class="sm danger" data-act="rmLogo" data-k="logo" style="margin-top:6px">Kaldır</button>` : ""}${P.logoInfo && !P.logoInfo.transparent ? `<button class="sm" data-act="clearBg" data-k="logo" style="margin-top:6px">Arka planı temizle</button>` : ""}</div>
+        <div><div class="small muted">Mağaza logosu <span class="muted">(köşede ve kapanışta)</span></div><label class="logobox">${P.logo2 ? `<img data-blob="${P.logo2}">` : `<span>+ Logo</span>`}<input type="file" hidden accept="image/*" data-file="logo2"></label>${P.logo2 ? `<button class="sm danger" data-act="rmLogo" data-k="logo2" style="margin-top:6px">Kaldır</button>` : ""}</div></div>
+      <label>Kapanış sloganı</label>${inp("endText", P.endText, "Boş bırakırsanız yapay zekâ önerir")}
+      <label>Alt bilgi</label>${inp("legal", P.legal, "ör. Yapay zeka ile üretilmiştir.")}
+      <label>Kurgu stili</label><div class="choice">${[["campaign", "Kampanya", "Köşede mağaza logosu, rozet iddialar, kapanış kartı"], ["simple", "Sade", "Tek logo köşede, iddialar yazı bandı"]].map(([v, t, d]) => `<button data-act="setStyle" data-v="${v}" class="${st === v ? "on" : ""}"><b>${t}</b><small>${d}</small></button>`).join("")}</div>
+      ${st === "campaign" ? `<label>Rozet rengi</label><div class="row">${["#1f5a3d", "#0f2f6b", "#8a1c1c", "#111111", "#f44c04"].map(c => `<button data-act="lset" data-k="badgeColor" data-v="${c}" class="swatch ${(P.badgeColor || "#1f5a3d") === c ? "on" : ""}" style="background:${c}"></button>`).join("")}</div>` : ""}
+      ${st === "simple" ? `<label>Logo nerede dursun?</label><div class="corners">${[["tl", "↖ Sol üst"], ["tr", "Sağ üst ↗"], ["bl", "↙ Sol alt"], ["br", "Sağ alt ↘"]].map(([v, t]) => `<button data-act="lset" data-k="logoPos" data-v="${v}" class="${(P.logoPos || "tr") === v ? "on" : ""}">${t}</button>`).join("")}</div>` : ""}
+      <label>Logo büyüklüğü</label><div class="choice">${[[15, "Küçük"], [22, "Orta"], [30, "Büyük"]].map(([v, t]) => `<button data-act="lset" data-k="logoSize" data-v="${v}" class="${(P.logoSize || 22) == v ? "on" : ""}">${t}</button>`).join("")}</div>
+    </div>
+    <div><label style="margin-top:0">Önizleme</label><div class="frameprev"><canvas id="logoPrev"></canvas></div>
+      <div class="choice" style="margin-top:8px"><button data-act="prevScene" class="${prevMode === "scene" ? "on" : ""}">Sahne</button><button data-act="prevEnd" class="${prevMode === "end" ? "on" : ""}">Kapanış</button></div>
+      <label class="row" style="margin-top:8px;font-size:14px"><input type="checkbox" id="safeGuide" checked> Telefon arayüzünün kapattığı alanları göster</label></div></div>`)}
+  <div class="card"><h2 class="ct"><span class="no">5</span>Müzik<span class="muted" style="font-weight:400;font-size:14px"> · isteğe bağlı</span></h2>
+    <div class="row">${P.music ? `<audio controls data-blob="${P.music}" style="flex:1;min-width:240px"></audio>${fileBtn("music", "Değiştir", "audio/*")}<button class="ghost" data-act="wzNoMusic">Müziksiz yap</button>` : `<span class="muted">Müzik yok — video sessiz çıkar.</span>${fileBtn("music", "+ Müzik yükle", "audio/*")}`}</div>
+    <div class="small muted" style="margin-top:6px">Müzik videonun süresine kırpılır, sonunda yavaşça kısılır ve ses seviyesi otomatik ayarlanır.</div></div>
+  ${optCard(6, "Örnek reklam", w.refFrames?.length ? ` · yüklendi (${w.refFrames.length} kare)` : " · beğendiğiniz bir reklamın temposu", !!w.refFrames?.length, `<div class="small muted" style="margin-bottom:8px">Yükleyin; yapay zekâ yönetmen temposunu ve kamera dilini örnek alır (markasını ve kişilerini değil).</div>${fileBtn("wzRef", w.refFrames?.length ? "Örneği değiştir" : "Örnek video yükle", "video/*")}`)}
+  ${optCard(7, "Yapay zekâ modelleri", " · otomatik seçili, değiştirmeniz gerekmez", false, `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr))">${["image", "video"].map(k => `<div><label style="margin-top:0">${k === "image" ? "Kareler için" : "Videolar için"}</label><select data-mpick="${k}">${Object.entries(MODELS[k]).filter(([id]) => modelState[id] !== "off" && id !== "nano_banana_pro").map(([id, m]) => `<option value="${id}" ${P[k + "Model"] === id ? "selected" : ""}>${m.name} — ${m.note}</option>`).join("")}</select></div>`).join("")}</div>`)}
+  <div class="card row gobar"><div><div id="wzCheck">${checkHTML()}</div><div class="small muted">Sonraki adımda ${Math.max(1, P.duration - 2)} saniyelik plan yazılır ve her sahnenin karesi üretilip kontrol edilir (~1–2 dk, kare başı birkaç sent).</div></div><div class="grow"></div>
+    <button id="wzPlanBtn" data-act="wzPlan" ${missingList().length ? "disabled" : ""} class="big">Storyboard'u hazırla →</button></div>`; };
+
+/* ilerleme çubuğu */
+function progressHTML() { const w = W(); if (!w.running && !wzBusy) return ""; const n = w.shots.length, fr = w.shots.filter(s => s.frame).length, vd = w.shots.filter(s => s.video).length;
+  const steps = [["plan", "Plan yazılıyor", "~30 sn"], ["frames", `Kareler çiziliyor ve kontrol ediliyor${n ? ` (${fr}/${n})` : ""}`, "~1–2 dk"], ["videos", `Videolar üretiliyor${n ? ` (${vd}/${n})` : ""}`, "~4–6 dk"], ["edit", "Montaj", "~1–2 dk"]];
+  const order = steps.map(s => s[0]); const cur = order.indexOf(w.phase);
+  const el = Math.round((Date.now() - (w.startedAt || Date.now())) / 1000);
+  return `<div class="card progcard"><div class="prog">${steps.map(([k, t, d], i) => `<div class="pst ${i < cur ? "done" : i === cur ? "now" : ""}"><b>${i < cur ? "✓" : i + 1}</b><div>${t}<div class="small muted">${d}</div></div></div>`).join("")}</div>
+    <div class="small muted" style="margin-top:10px">Geçen süre: ${Math.floor(el / 60)} dk ${el % 60} sn · Bu sekmeyi açık bırakın; başka sekmede çalışabilirsiniz, bitince sesli ve bildirimle haber verilir.</div></div>`; }
+const logDetails = () => `<details class="wzdet"><summary>Ayrıntılar</summary><div class="wzlog" id="wzlog">${logHTML()}</div></details>`;
+setInterval(() => { const c = document.querySelector(".progcard"); if (c && (wzBusy || W().running)) c.outerHTML = progressHTML(); }, 3000);
+
+let hfWz = null;
 VIEWS.w2 = () => { const w = W();
-  if (!w.shots.length) return `<h1>2 · Storyboard</h1><div class="card">${wzBusy ? `Claude planlıyor…<div id="wzlog" class="wzlog">${logHTML()}</div>` : (w.log[0]?.msg.startsWith("Hata") ? `<div style="color:var(--bad);margin-bottom:8px">${esc(w.log[0].msg)}</div><button class="sm" data-act="wzReplan">Tekrar dene</button> <button class="sm ghost" data-step="w1">Brief'e dön</button>` : `Önce Brief adımını doldurup "Storyboard'u hazırla"ya basın. <button class="sm" data-step="w1">Brief'e git</button>`)}</div>`;
-  const ready = w.shots.every(s => s.frame) && !wzBusy; const e = est();
-  return `<h1>2 · Storyboard</h1><p class="sub">Claude'un planı ve kontrol ettiği kareler. Beğenmediğiniz sahneyi bir cümleyle değiştirin; her şey tamamsa onaylayın.</p>
-  <div class="sbgrid">${w.shots.map((s, i) => `<div class="card sbcard">
-    <div class="sbimg">${s.frame ? `<img data-blob="${s.frame}">` : `<div class="muted small" style="padding:20px;text-align:center">${esc(s.status)}${wzBusy ? " …" : ""}</div>`}</div>
+  if (!w.shots.length) return `<h1>2 · Storyboard</h1>${progressHTML()}<div class="card">${wzBusy ? `Plan yazılıyor…` : (w.log[0]?.msg.startsWith("Hata") ? `<div style="color:var(--bad);margin-bottom:8px">${esc(w.log[0].msg)}</div><button class="sm" data-act="wzReplan">Tekrar dene</button> <button class="sm ghost" data-step="w1">Brief'e dön</button>` : `Önce Brief adımını doldurup "Storyboard'u hazırla"ya basın. <button class="sm" data-step="w1">Brief'e git</button>`)}</div>${logDetails()}`;
+  const ready = w.shots.every(s => s.frame) && !wzBusy; const e = est(); const weak = w.shots.filter(s => s.frame && s.frameScore != null && s.frameScore < 7).length;
+  return `<h1>2 · Storyboard</h1><p class="sub">Videonun planı ve her sahnenin açılış karesi. Beğenmediğiniz sahneyi yeniden üretin ya da bir cümleyle değiştirin; her şey tamamsa onaylayın.</p>
+  ${progressHTML()}
+  <div class="sbgrid">${w.shots.map((s, i) => `<div class="card sbcard ${s.frameScore != null && s.frameScore < 7 ? "weak" : ""}">
+    <div class="sbimg" ${hfWz === i ? `data-wzdrop="${i}"` : ""}>${hfWz === i ? `<div class="hfmini">🍌 Higgsfield'da üretilen görseli<br><b>buraya sürükleyin</b><br>veya Cmd+V ile yapıştırın<br><label class="btn sm" style="margin-top:10px">Dosya seç<input type="file" hidden accept="image/*" data-file="wzFrame" data-i="${i}"></label><br><button class="sm ghost" data-act="wzHFclose" style="margin-top:8px">Vazgeç</button></div>`
+      : s.frame ? `<img data-blob="${s.frame}">` : `<div class="muted small" style="padding:20px;text-align:center">${esc(s.status)}${wzBusy ? " …" : ""}</div>`}</div>
+    ${s.prevFrame && s.frame ? `<div class="row small prevrow"><img data-blob="${s.prevFrame}" class="prevthumb"><span class="muted">Önceki kare</span><div class="grow"></div><button class="sm ghost" data-act="wzUndo" data-i="${i}">Öncekine dön</button></div>` : ""}
     <div class="row" style="flex-wrap:nowrap;margin-top:8px"><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div><span class="tag">${s.dur} sn</span></div>
-    <div class="small muted">${MOVES[s.move] || ""}${s.claim ? ` · rozet: <b style="color:var(--tx)">${esc(s.claim)}</b>` : ""}${s.frameScore ? ` · Claude puanı ${s.frameScore}/10` : ""}</div>
-    ${s.frameIssues ? `<div class="small" style="color:#ffb38a">${esc(s.frameIssues)}</div>` : ""}${s.error ? `<div class="small" style="color:var(--bad)">${esc(s.error)}</div>` : ""}
-    <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="text" placeholder="Değişiklik iste: ör. daha yakın çek, bot kayanın üstünde olsun" data-wznote="${i}" value="${esc(s.note || "")}"><button class="sm" data-act="wzRevise" data-i="${i}" ${wzBusy ? "disabled" : ""}>Uygula</button></div>
+    <div class="row" style="gap:4px">${scoreTag(s)}<span class="small muted">${MOVES[s.move] || ""}${s.claim ? ` · rozet: <b style="color:var(--tx)">${esc(s.claim)}</b>` : ""}</span></div>
+    ${s.frameIssues ? `<div class="small" style="color:#ffb38a;margin-top:4px">Neden: ${esc(s.frameIssues)}</div>` : ""}${s.error ? `<div class="small" style="color:var(--bad)">${esc(s.error)}</div>` : ""}
+    <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="text" placeholder="Değiştir: ör. daha yakın çek" data-wznote="${i}" value="${esc(s.note || "")}"><button class="sm" data-act="wzRevise" data-i="${i}" ${wzBusy ? "disabled" : ""}>Değiştir</button></div>
+    <div class="row" style="margin-top:6px"><button class="sm ghost" data-act="wzRegen" data-i="${i}" ${wzBusy ? "disabled" : ""}>↻ Yeniden üret</button><label class="btn sm ghostbtn">Kendi karemi yükle<input type="file" hidden accept="image/*" data-file="wzFrame" data-i="${i}"></label></div>
+    ${s.frameScore != null && s.frameScore < 7 && hfWz !== i ? `<button class="sm hfbtn" data-act="wzHF" data-i="${i}" ${wzBusy ? "disabled" : ""}>🍌 Daha iyi kalite için Higgsfield'da üret<small>Nano Banana Pro · logo ve yazılar daha net</small></button>` : ""}
   </div>`).join("")}</div>
-  <div class="wzlog" id="wzlog">${logHTML()}</div>
-  <div class="card row"><div class="muted">Onaylayınca Claude her sahnenin videosunu üretir, izler, kötüleri bir kez yeniden üretir ve kesimleri seçer; ardından montaj yapılır.<br><b style="color:var(--tx)">Tahmini maliyet: ~$${e.video.toFixed(2)}</b> <span class="small">(en fazla ~$${e.worst.toFixed(2)})</span></div><div class="grow"></div>
-    <button class="ghost" data-act="wzReplan" ${wzBusy ? "disabled" : ""}>Baştan planla</button><button data-act="wzGo" ${ready ? "" : "disabled"} style="font-size:17px;padding:13px 22px">Onayla ve videoyu üret →</button></div>`; };
+  ${logDetails()}
+  <div class="card row gobar"><div>${weak ? `<div style="color:#ffb38a;font-weight:600">${weak} kare zayıf görünüyor — onaylamadan önce bakmanızı öneririz.</div>` : `<div class="okline">Tüm kareler onaya hazır</div>`}
+    <div class="small muted">Onaylayınca her sahnenin videosu üretilir, kontrol edilir ve montajlanır.</div></div><div class="grow"></div>
+    <button class="ghost" data-act="wzReplan" ${wzBusy ? "disabled" : ""}>Baştan planla</button>
+    <button data-act="wzGo" ${ready ? "" : "disabled"} class="big">Onayla ve videoyu üret<small>tahmini $${e.video.toFixed(2)} · ~${e.min} dk</small></button></div>`; };
 
 VIEWS.w3 = () => { const w = W(); const fin = w.final || (P.isDemo ? P.exports?.[0]?.blob : null);
-  return `<h1>3 · Video</h1>
-  ${fin && !wzBusy ? `<div class="finalwrap"><video data-blob="${fin}" controls playsinline class="finalvid"></video>
-      <div><h2 style="margin-top:0">Reklam hazır ✓</h2><p class="muted">${P.isDemo && !w.final ? "Demo: gerçek girdilerle bu panelde üretilmiş örnek." : "Claude kareleri ve videoları kontrol etti, kesimleri seçti; Kampanya şablonuyla montajlandı."}</p>
-      <button data-act="download" data-b="${fin}" data-n="${esc(P.name)}_${P.format.replace(":", "x")}.mp4" style="font-size:17px;padding:13px 22px">İndir</button>
-      <h2>Diğer boyutlar</h2><div class="choice">${Object.keys(FORMATS).filter(f => f !== P.format).map(f => `<button data-act="wzFmt" data-f="${f}"><b>${f}</b><small>aynı reklamdan çıkar</small></button>`).join("")}</div>
-      ${P.exports?.length > 1 ? `<h2>Çıkarılan dosyalar</h2>${P.exports.map(e => `<div class="row small"><span>${e.fmt} · ${e.W}×${e.H}</span><button class="sm ghost" data-act="download" data-b="${e.blob}" data-n="${esc(P.name)}_${e.fmt.replace(":", "x")}.mp4">İndir</button></div>`).join("")}` : ""}</div></div>` : ""}
-  ${w.shots.length ? `<h2>Sahneler</h2><div class="sbgrid">${w.shots.map((s, i) => `<div class="card sbcard"><div class="sbimg">${s.video ? `<video data-blob="${s.video}" muted loop playsinline controls></video>` : s.frame ? `<img data-blob="${s.frame}">` : ""}</div>
-    <div class="row" style="flex-wrap:nowrap;margin-top:8px"><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div><span class="tag ${s.video ? "ok" : ""}">${esc(s.video ? `hazır${s.videoScore ? " · " + s.videoScore + "/10" : ""}` : s.status || "bekliyor")}</span></div>
+  const unchecked = P.isDemo && !w.final ? [] : w.shots.filter(s => s.video && s.videoChecked === false); const okAll = !unchecked.length || w.userOK;
+  const others = Object.keys(FORMATS).filter(f => f !== P.format);
+  return `<h1>3 · Video</h1>${progressHTML()}
+  ${fin && !wzBusy ? `<div class="finalwrap"><video data-blob="${fin}" data-poster="${w.shots[0]?.frame || ""}" controls playsinline class="finalvid"></video>
+      <div>${okAll ? `<h2 style="margin-top:0">Reklam hazır ✓</h2><p class="muted">${P.isDemo && !w.final ? "Örnek proje: gerçek girdilerle bu panelde üretildi." : unchecked.length ? "Kontrol edilemeyen sahneleri izleyip onayladınız." : "Kareler ve videolar otomatik kontrol edildi, en iyi kesimler seçildi ve Kampanya şablonuyla montajlandı."}</p>`
+        : `<h2 style="margin-top:0;color:#ffd27a">Reklam hazır — izleyip onaylayın</h2><div class="warnbox">${unchecked.length} sahnenin videosu otomatik kontrol edilemedi (aşağıda sarı işaretli). Ürün ve logonun doğru göründüğünü kendiniz kontrol edin.</div><button class="ghost" data-act="wzUserOK">İzledim, onaylıyorum</button>`}
+      <div class="card dlcard"><h2 style="margin-top:0">İndir</h2>
+        <div class="row"><span><b>${P.format}</b> · ana video</span><div class="grow"></div><button data-act="download" data-b="${fin}" data-n="${esc(fileName(P.format))}">İndir</button></div>
+        ${(P.exports || []).filter(e => e.blob !== fin && e.fmt !== P.format).map(e => `<div class="row" style="margin-top:8px"><span><b>${e.fmt}</b> · ${e.W}×${e.H}</span><div class="grow"></div><button class="ghost" data-act="download" data-b="${e.blob}" data-n="${esc(fileName(e.fmt))}">İndir</button></div>`).join("")}
+        <label>Aynı reklamı başka boyutta çıkar</label><div class="row">${others.map(f => `<button class="sm ghost" data-act="wzFmt" data-f="${f}">${f}</button>`).join("")}</div></div></div></div>` : ""}
+  ${w.shots.length ? `<h2>Sahneler</h2><div class="sbgrid">${w.shots.map((s, i) => `<div class="card sbcard ${s.video && s.videoChecked === false && !w.userOK ? "unchk" : ""}"><div class="sbimg">${s.video ? `<video data-blob="${s.video}" data-poster="${s.frame || ""}" muted loop playsinline controls></video>` : s.frame ? `<img data-blob="${s.frame}">` : ""}</div>
+    <div class="row" style="flex-wrap:nowrap;margin-top:8px"><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div>${s.video ? (s.videoChecked === false && !(P.isDemo && !w.final) ? `<span class="tag warn">kontrol edilemedi</span>` : `<span class="tag ok">hazır</span>`) : `<span class="tag">${esc(s.status || "bekliyor")}</span>`}</div>
     ${s.videoIssues ? `<div class="small" style="color:#ffb38a">${esc(s.videoIssues)}</div>` : ""}${s.error ? `<div class="small" style="color:var(--bad)">${esc(s.error)} <button class="sm" data-act="wzRetry" data-i="${i}">Tekrar dene</button></div>` : ""}</div>`).join("")}</div>` : `<div class="card">Önce storyboard'u onaylayın. <button class="sm" data-step="w2">Storyboard'a git</button></div>`}
-  <div class="wzlog" id="wzlog">${wzBusy ? `<b id="wzstat">${esc(w.status || "çalışıyor…")}</b>` : ""}${logHTML()}</div>`; };
+  ${wzBusy ? `<div class="small muted" id="wzstat">${esc(w.status || "")}</div>` : ""}${logDetails()}`; };
 
 /* ---------- eylemler ---------- */
+async function regenFrame(i, note) { const w = W(); const s = w.shots[i]; wzBusy = true; s.prevFrame = s.frame || s.prevFrame; s.frame = null; s.tries = 0; s.error = null; s.video = null; s.vtries = 0; render();
+  try { if (note) { s.note = note; s.status = "sahne düzenleniyor"; render();
+      const out = parseJSON(await claude([{ type: "text", text: `Shot to revise: ${JSON.stringify({ title: s.title, move: s.move, frame_prompt: s.framePrompt, motion_prompt: s.motionPrompt })}\nClient request (Turkish): ${note}\nReturn ONLY JSON {"title":"TR","move":"${Object.keys(MOVE_EN).join("|")}","frame_prompt":"EN","motion_prompt":"EN"}` }], { system: DIRECTOR_RULES, maxTokens: 900 }));
+      Object.assign(s, { title: out.title || s.title, move: MOVE_EN[out.move] ? out.move : s.move, framePrompt: out.frame_prompt || s.framePrompt, motionPrompt: out.motion_prompt || s.motionPrompt }); }
+    await makeFrame(s, wzRender); s.note = ""; } catch (e) { s.error = e.message; if (!s.frame && s.prevFrame) { s.frame = s.prevFrame; s.prevFrame = null; } toast(e.message, 7000); } finally { wzBusy = false; save(); render(); } }
+async function wzSetFrame(i, file) { if (!file || !file.type.startsWith("image/")) { toast("Lütfen bir görsel dosyası seçin."); return; } const s = W().shots[i];
+  s.prevFrame = s.frame || s.prevFrame; s.frame = await putBlob(file); s.frameScore = null; s.frameIssues = ""; s.video = null; s.vtries = 0; s.frameSource = hfWz === i ? "Higgsfield · Nano Banana" : "yüklendi"; hfWz = null; save(); render(); toast(`Sahne ${i + 1} karesi değiştirildi`); }
 Object.assign(ACTS, {
-  wzPlan: async () => { const w = W(); w.brief = $("#wzBrief").value; save(); if (!S.token) return askKey(); step = "w2"; if (w.shots.length && !confirm("Mevcut storyboard silinip yeniden planlansın mı?")) { render(); return; } w.shots = []; w.final = null; render(); runBoard(); },
+  wzPlan: async () => { const w = W(); w.brief = $("#wzBrief").value; save(); if (missingList().length) return; if (!S.token) return askKey(); askNotify(); step = "w2"; if (w.shots.length && !confirm("Mevcut storyboard silinip yeniden planlansın mı?")) { render(); return; } w.shots = []; w.final = null; render(); runBoard(); },
   wzReplan: () => { if (W().shots.length && !confirm("Storyboard baştan planlansın mı? Mevcut kareler silinir.")) return; W().shots = []; W().final = null; save(); render(); runBoard(); },
-  wzRevise: async el => { const i = +el.dataset.i; const w = W(); const s = w.shots[i]; const note = document.querySelector(`[data-wznote="${i}"]`).value.trim(); if (!note) return;
-    wzBusy = true; s.note = note; s.status = "Claude sahneyi düzenliyor"; s.frame = null; s.tries = 0; render();
-    try { const out = parseJSON(await claude([{ type: "text", text: `Shot to revise: ${JSON.stringify({ title: s.title, move: s.move, frame_prompt: s.framePrompt, motion_prompt: s.motionPrompt })}\nClient request (Turkish): ${note}\nReturn ONLY JSON {"title":"TR","move":"${Object.keys(MOVE_EN).join("|")}","frame_prompt":"EN","motion_prompt":"EN"}` }], { system: DIRECTOR_RULES, maxTokens: 900 }));
-      Object.assign(s, { title: out.title || s.title, move: MOVE_EN[out.move] ? out.move : s.move, framePrompt: out.frame_prompt || s.framePrompt, motionPrompt: out.motion_prompt || s.motionPrompt, video: null, vtries: 0 });
-      await makeFrame(s, wzRender); s.note = ""; } catch (e) { s.error = e.message; toast(e.message, 7000); } finally { wzBusy = false; save(); render(); } },
-  wzGo: () => { W().shots.forEach(s => { s.video = null; s.vtries = 0; s.error = null; }); runVideos(); },
+  wzRevise: el => { const i = +el.dataset.i; const note = document.querySelector(`[data-wznote="${i}"]`).value.trim(); if (!note) { toast("Önce ne değişsin yazın, ör. 'daha yakın çek'."); return; } regenFrame(i, note); },
+  wzRegen: el => regenFrame(+el.dataset.i, ""),
+  wzUndo: el => { const s = W().shots[+el.dataset.i]; [s.frame, s.prevFrame] = [s.prevFrame, s.frame]; s.frameScore = null; s.frameIssues = ""; s.video = null; s.vtries = 0; save(); render(); },
+  wzHF: el => { const i = +el.dataset.i; const s = W().shots[i];
+    window.open(HF_PAGES[P.hfModel || "pro"][1], "_blank", "noopener");
+    const prompt = `${ASPECT_EN[P.format]} opening frame of a video ad. ${s.framePrompt}${fidelity}`;
+    navigator.clipboard?.writeText(prompt).then(() => toast("İstem panoya kopyalandı — Higgsfield'da yapıştırın (Cmd+V)"), () => {});
+    (async () => { for (const [k, b] of shotRefs(s).entries()) { const a = document.createElement("a"); a.href = await blobURL(b); a.download = `sahne${i + 1}_ref${k + 1}.jpg`; document.body.appendChild(a); a.click(); a.remove(); await sleep(350); } toast("Referans görseller indirildi — Higgsfield'a ekleyin"); })();
+    hfWz = i; render(); },
+  wzHFclose: () => { hfWz = null; render(); },
+  wzGo: () => { const weak = W().shots.filter(s => s.frameScore != null && s.frameScore < 7).length; if (weak && !confirm(`${weak} kare zayıf görünüyor. Yine de video üretimine geçilsin mi?`)) return; askNotify(); W().shots.forEach(s => { s.video = null; s.vtries = 0; s.error = null; s.videoChecked = undefined; }); runVideos(); },
   wzRetry: el => { const s = W().shots[+el.dataset.i]; s.error = null; s.vtries = 0; runVideos(); },
   wzFmt: el => busy(el, async () => { const id = await exportVideo(el.dataset.f, 1, m => toast(m, 2500)); toast("Hazır: " + el.dataset.f); render(); }),
+  wzUserOK: () => { W().userOK = true; save(); render(); },
+  wzAddProd: () => { P.products.push({ id: uid(), name: "", desc: "", img: null, imgs: [], cutout: null, claims: [{ text: "", verified: false }] }); save(); render(); },
+  wzDelProd: el => { const i = +el.dataset.i; const p = P.products[i]; if (p.img && !confirm(`"${p.name || "Ürün " + (i + 1)}" kaldırılsın mı?`)) return; P.products.splice(i, 1); save(); render(); },
+  wzEx: el => { const t = $("#wzBrief"); const ex = EX_BRIEFS[+el.dataset.i][1]; if (t.value.trim() && !confirm("Yazdığınız tarif örnekle değiştirilsin mi?")) return; t.value = ex; W().brief = ex; save(); const c = $("#wzCheck"); if (c) c.innerHTML = checkHTML(); $("#wzPlanBtn").disabled = !!missingList().length; t.focus(); },
+  wzNoMusic: () => { P.music = null; save(); render(); },
+  fromDemo: async el => { const src = projects.find(p => p.id === el.dataset.id); const c = structuredClone(src); Object.assign(c, { id: "p_" + uid(), name: "Yeni reklam", isDemo: false, demoVersion: undefined, created: Date.now(), updated: Date.now(), shots: [], exports: [], costs: [], boardApproved: false,
+      wz: { stage: "brief", brief: src.wz?.brief || "", shots: [], log: [] } }); await DB.put("projects", c.id, c); projects.unshift(c); P = c; localStorage.setItem("zm-last", c.id); step = "w1"; render(); toast("Yeni proje örnekten oluşturuldu — ürün, logo ve tarifi kendi reklamınıza göre değiştirin."); },
 });
 Object.assign(FILES, {
   wzRef: async f => { const id = await putBlob(f); const v = document.createElement("video"); v.muted = true; v.src = await blobURL(id); await new Promise(r => v.onloadedmetadata = r);
     const n = 8; const times = Array.from({ length: n }, (_, k) => (k + 0.5) * v.duration / n); W().refFrames = (await videoFrames(id, times, 512)).frames; },
+  wzFrame: async (f, el) => { await wzSetFrame(+el.dataset.i, f); },
 });
+afterRender.w1 = () => drawLogoPrev();
 document.addEventListener("change", e => {
   const t = e.target;
-  if (t.dataset.wzplace !== undefined) { const [pk, ik] = t.value.split("|"); const it = PLATFORMS[pk].items.find(x => x[0] === ik); P.platform = pk; P.placement = ik; P.format = it[2]; save(); }
-  if (t.id === "wzModels") { P.useModels = t.checked; save(); render(); }
+  if (t.dataset.wzplace !== undefined) { const [pk, ik] = t.value.split("|"); const it = PLATFORMS[pk].items.find(x => x[0] === ik); P.platform = pk; P.placement = ik; P.format = it[2]; save(); drawLogoPrev(); }
   if (t.id === "wzBrief") { W().brief = t.value; save(); }
   if (t.dataset.wznote !== undefined) { W().shots[+t.dataset.wznote].note = t.value; }
 });
-/* demo: sihirbaz görünümü için mevcut demo sahnelerinden doldur */
+document.addEventListener("input", e => { const t = e.target; if (t.id === "wzBrief") { W().brief = t.value; const c = $("#wzCheck"); if (c) c.innerHTML = checkHTML(); const b = $("#wzPlanBtn"); if (b) b.disabled = !!missingList().length; } });
+document.addEventListener("dragover", e => { const z = e.target.closest?.("[data-wzdrop]"); if (z) { e.preventDefault(); z.classList.add("over"); } });
+document.addEventListener("dragleave", e => { const z = e.target.closest?.("[data-wzdrop]"); if (z) z.classList.remove("over"); });
+document.addEventListener("drop", e => { const z = e.target.closest?.("[data-wzdrop]"); if (!z) return; e.preventDefault(); wzSetFrame(+z.dataset.wzdrop, e.dataTransfer.files[0]); });
+document.addEventListener("paste", e => { if (hfWz === null || step !== "w2") return; const it = [...(e.clipboardData?.items || [])].find(x => x.type.startsWith("image/")); if (!it) return; e.preventDefault(); wzSetFrame(hfWz, it.getAsFile()); });
+/* video açılamazsa gri kutu yerine açıklama */
+document.addEventListener("error", e => { const v = e.target; if (v.tagName !== "VIDEO" || v.dataset.errShown) return; v.dataset.errShown = 1;
+  const n = document.createElement("div"); n.className = "small muted"; n.style.cssText = "padding:6px 2px"; n.textContent = "Önizleme bu tarayıcıda açılamadı — indirip izleyin."; v.after(n); }, true);
+
+/* demo: sihirbaz görünümü için mevcut demo sahnelerinden doldur; yarım kalan "üretiliyor" işaretlerini temizle */
 (function patchDemo() {
-  const fill = () => { for (const p of projects) if (p.isDemo && !p.wz?.shots?.length && p.shots?.length) {
-    p.wz = { stage: "video", brief: "Lumberjack Flake Hi kış botu için 15 saniyelik Instagram Reels reklamı. Karlı çam ormanı, altın saat ışığı. Su geçirmezlik ve soft shell kumaş öne çıksın; premium ve sakin bir hava.", log: [],
-      shots: p.shots.map((s, i) => ({ id: s.id, title: ["Karlı kütükte bot", "Etrafında dönüş", "Bağcık ve logo detayı", "Kara basış"][i] || `Sahne ${i + 1}`, dur: s.dur, move: s.move, productId: s.productId, people: [], claim: s.claim,
-        framePrompt: s.action, motionPrompt: s.action, frame: s.startFrame, video: s.takes?.[0]?.blob, videoLen: s.takes?.[0]?.len, trimIn: s.trimIn, status: "video hazır" })) }; DB.put("projects", p.id, p); } };
-  const iv = setInterval(() => { if (typeof projects !== "undefined" && projects.some(p => p.isDemo)) { fill(); clearInterval(iv); if (["w1", "w2", "w3"].includes(step)) render(); } }, 500);
+  const fill = () => { for (const p of projects) { let ch = false;
+      if (p.wz?.running) { p.wz.running = false; p.wz.phase = ""; ch = true; }
+      if (p.isDemo && !p.wz?.shots?.length && p.shots?.length) { ch = true;
+        p.wz = { stage: "video", brief: "Lumberjack Flake Hi kış botu için 15 saniyelik Instagram Reels reklamı. Karlı çam ormanı, altın saat ışığı. Su geçirmezlik ve soft shell kumaş öne çıksın; premium ve sakin bir hava.", log: [],
+          shots: p.shots.map((s, i) => ({ id: s.id, title: ["Karlı kütükte bot", "Etrafında dönüş", "Bağcık ve logo detayı", "Kara basış"][i] || `Sahne ${i + 1}`, dur: s.dur, move: s.move, productId: s.productId, people: [], claim: s.claim,
+            framePrompt: s.action, motionPrompt: s.action, frame: s.startFrame, video: s.takes?.[0]?.blob, videoLen: s.takes?.[0]?.len, trimIn: s.trimIn, videoChecked: true, status: "video hazır" })) }; }
+      if (ch) DB.put("projects", p.id, p); } };
+  const iv = setInterval(() => { if (typeof projects !== "undefined" && projects.length) { fill(); clearInterval(iv); render(); } }, 400);
 })();
-if (["w1", "w2", "w3"].includes(step)) render();
+
+/* ilk açılışta kısa tur */
+function tour() { if (localStorage.getItem("zm-tour") || !["w1", "w2", "w3"].includes(step)) return;
+  const tips = [["w1", "1 · Brief", "Ürün fotoğrafını yükleyip reklamı birkaç cümleyle anlatın. Logo, manken ve müzik isteğe bağlı."], ["w2", "2 · Storyboard", "Yapay zekâ yönetmen sahneleri planlar ve karelerini üretir. Beğenmediğinizi değiştirin, sonra onaylayın."], ["w3", "3 · Video", "Onaydan sonra videolar üretilir ve montajlanır. Buradan indirir, başka boyutlarını çıkarırsınız."]];
+  let k = 0; const b = document.createElement("div"); b.className = "tourtip"; document.body.appendChild(b);
+  const show = () => { const [s, t, d] = tips[k]; const a = document.querySelector(`nav [data-step="${s}"]`); const r = a?.getBoundingClientRect() || { right: 230, top: 120, height: 40 };
+    b.style.left = (r.right + 14) + "px"; b.style.top = (r.top + r.height / 2 - 30) + "px";
+    b.innerHTML = `<b>${t}</b><div>${d}</div><div class="row" style="margin-top:10px"><span class="small muted">${k + 1}/3</span><div class="grow"></div><button class="sm ghost" data-tour="skip">Geç</button><button class="sm" data-tour="next">${k < 2 ? "İleri" : "Anladım"}</button></div>`; };
+  b.addEventListener("click", e => { const x = e.target.dataset.tour; if (!x) return; if (x === "next" && k < 2) { k++; show(); } else { localStorage.setItem("zm-tour", "1"); b.remove(); } });
+  show(); }
+const _render = render; render = function () { _render(); setTimeout(tour, 300); };
 
 Object.assign(DEMO_HELP, {
-  w1: ["Brief", "Reklamı anlatmak için tek sayfa: ürün fotoğrafları, doğrulanmış iddialar, birkaç cümlelik tarif, marka ve platform. 'Storyboard'u hazırla'ya basınca Claude planı yazar ve kareleri üretip kontrol eder."],
-  w2: ["Storyboard", "Claude'un planı: her sahnenin karesi, süresi, kamera hareketi ve rozet iddiası. Beğenmediğiniz sahneye bir cümle yazıp 'Uygula'ya basın; Claude düzeltip yeniden üretir. Tamamsa onaylayın."],
-  w3: ["Video", "Onaydan sonra Claude her sahnenin videosunu üretir, izler, kötüleri yeniden üretir ve en iyi kesimi seçer; Kampanya şablonuyla montajlanır. Buradan indirip diğer boyutları da çıkarabilirsiniz."],
+  w1: ["Brief", "Reklamı anlatmak için tek sayfa: ürün fotoğrafı, rozet iddiaları, birkaç cümlelik tarif ve platform. Logo, manken ve müzik isteğe bağlı. 'Storyboard'u hazırla'ya basınca yapay zekâ yönetmen planı yazar, kareleri üretip kontrol eder."],
+  w2: ["Storyboard", "Videonun planı: her sahnenin karesi, süresi, kamera hareketi ve rozet iddiası. Yeşil etiket onaya hazır demek. Beğenmediğiniz sahneyi yeniden üretin ya da bir cümleyle değiştirin; tamamsa onaylayın."],
+  w3: ["Video", "Onaydan sonra her sahnenin videosu üretilir, kontrol edilir, en iyi kesim seçilir ve Kampanya şablonuyla montajlanır. Buradan indirip diğer boyutları da çıkarabilirsiniz."],
 });
