@@ -39,22 +39,41 @@ const DEFAULT_TEMPLATES = {
   video: { path: "/bytedance/seedance-2.0/image-to-video", body: { prompt: "{{prompt}}", image_url: "{{start_image}}", reference_image_urls: "{{image_urls}}", reference_video_urls: "{{video_refs}}", duration: "{{duration}}", aspect_ratio: "{{aspect}}", resolution: "{{resolution}}" } },
   cutout: { path: "", body: { image_url: "{{image}}" } },
 };
-/* model kataloğu — yollar Higgsfield API anahtarı doğrulanınca kesinleşecek */
-const IMG_BODY = { prompt: "{{prompt}}", image_urls: "{{image_urls}}", aspect_ratio: "{{aspect}}" };
-const VID_BODY = { prompt: "{{prompt}}", image_url: "{{start_image}}", reference_image_urls: "{{image_urls}}", reference_video_urls: "{{video_refs}}", duration: "{{duration}}", aspect_ratio: "{{aspect}}", resolution: "{{resolution}}" };
+/* model kataloğu — Higgsfield API'de doğrulanmış yollar (Aralık 2026). Fiyatlar tahminidir. */
+const AR_IMG = { "9:16": "9:16", "1:1": "1:1", "4:5": "3:4", "16:9": "16:9", "3:4": "3:4", "4:3": "4:3" };
 const MODELS = {
   image: {
-    nano_banana_pro: { name: "Nano Banana Pro", note: "Ürün ve yüz tutarlılığında en iyisi (önerilen)", path: "/nano-banana-pro/edit", body: IMG_BODY, usd: 0.04 },
-    seedream_4: { name: "Seedream 4", note: "Hızlı ve ucuz, iyi gerçekçilik", path: "/bytedance/seedream/v4/edit", body: IMG_BODY, usd: 0.03 },
-    soul: { name: "Higgsfield Soul", note: "Moda / editoryal fotoğraf havası", path: "/higgsfield-ai/soul/standard", body: IMG_BODY, usd: 0.03 },
+    grok_image_2: { name: "Grok Image 2", note: "10'a kadar referans görsel; ürün + manken + kombini birlikte tutar (önerilen)", usd: 0.03,
+      build: (prompt, urls, ar) => ({ path: "/xai/grok-imagine-image-2.0", body: { prompt, aspect_ratio: AR_IMG[ar] || "auto", resolution: "2k", quality: "medium", ...(urls.length ? { image_urls: urls.slice(0, 10) } : {}) } }) },
+    qwen_image_3: { name: "Qwen Image 3", note: "Düzenlemede çok sadık; en fazla 3 referans görsel", usd: 0.03,
+      build: (prompt, urls, ar) => urls.length ? { path: "/alibaba/qwen-image-3/edit", body: { prompt, image_urls: urls.slice(0, 3), aspect_ratio: AR_IMG[ar] || "1:1", resolution: "2k" } }
+        : { path: "/alibaba/qwen-image-3/text-to-image", body: { prompt, aspect_ratio: AR_IMG[ar] || "1:1", resolution: "2k" } } },
+    soul_2: { name: "Higgsfield Soul 2", note: "Moda / editoryal fotoğraf havası; referans görsel kullanmaz", usd: 0.03,
+      build: (prompt, urls, ar) => ({ path: "/higgsfield-ai/soul/v2/standard", body: { prompt, aspect_ratio: AR_IMG[ar] || "9:16" } }) },
   },
   video: {
-    seedance_2_5: { name: "Seedance 2.5", note: "Referans video ile kamera hareketi kopyalama, ürün tutarlılığı (önerilen)", path: "/bytedance/seedance-2.5/image-to-video", body: VID_BODY, draft: 0.03, final: 0.1177 },
-    seedance_2_0: { name: "Seedance 2.0", note: "Daha ucuz, kısa çekimler için yeterli", path: "/bytedance/seedance-2.0/image-to-video", body: VID_BODY, draft: 0.025, final: 0.09 },
-    kling_3: { name: "Kling 3", note: "Güçlü insan hareketi ve fizik", path: "/kling-video/v3/image-to-video", body: VID_BODY, draft: 0.05, final: 0.14 },
-    veo_3: { name: "Google Veo 3", note: "Sinematik görüntü, en pahalısı", path: "/google/veo-3/image-to-video", body: VID_BODY, draft: 0.1, final: 0.4 },
+    seedance_2_5: { name: "Seedance 2.5", note: "Referans videodan kamera hareketi kopyalar, ürün ve yüz tutarlılığı iyi (önerilen)", draft: 0.03, final: 0.1177, ver: "2.5" },
+    seedance_2_0: { name: "Seedance 2.0", note: "Daha ucuz; kısa ve basit çekimler için yeterli", draft: 0.025, final: 0.09, ver: "2.0" },
+    kling_3: { name: "Kling 3.0", note: "Güçlü insan hareketi ve fizik; başlangıç karesi gerekir, referans video kullanmaz", draft: 0.06, final: 0.14, kling: true },
   },
 };
+const AR_VID = { "9:16": "9:16", "1:1": "1:1", "4:5": "3:4", "16:9": "16:9" };
+/* sahne videosu isteğini seçili modele göre kurar */
+function buildVideo(m, { prompt, startUrl, refUrls, videoUrls, dur, mode }) {
+  if (m.kling) {
+    if (!startUrl) throw new Error("Kling için önce başlangıç karesi gerekir.");
+    return { path: mode === "final" ? "/kling-video/v3.0/pro/image-to-video" : "/kling-video/v3.0-turbo/image-to-video", body: { image_url: startUrl, prompt: prompt.slice(0, 2500), duration: clamp(dur, 3, 15), sound: "off" } };
+  }
+  const res = mode === "final" ? "1080p" : "480p"; const base = `/bytedance/seedance-${m.ver}`; const d = clamp(dur, 4, 30);
+  if (videoUrls.length || !startUrl) {
+    const imgs = [startUrl, ...refUrls].filter(Boolean).slice(0, 30);
+    if (!imgs.length && !videoUrls.length) throw new Error("Bu sahne için ürün görseli ya da başlangıç karesi gerekli.");
+    const lead = startUrl ? "The first reference image is the exact opening frame of the shot. " : "";
+    const vlead = videoUrls.length ? "Copy only the camera movement, framing and timing of the reference video; do not copy its people, products, text or logos. " : "";
+    return { path: `${base}/reference-to-video`, body: { prompt: lead + vlead + prompt, ...(imgs.length ? { image_urls: imgs } : {}), ...(videoUrls.length ? { video_urls: videoUrls } : {}), duration: d, resolution: res, aspect_ratio: AR_VID[P.format] || "9:16", generate_audio: false } };
+  }
+  return { path: `${base}/image-to-video`, body: { image_url: startUrl, prompt, duration: d, resolution: res, generate_audio: false } };
+}
 const DEFAULT_SETTINGS = {
   proxy: "https://qpyojavkynsrjdsfldje.supabase.co/functions/v1/zm-video-proxy",
   token: "",
@@ -80,7 +99,7 @@ const MOVE_EN = {
 function newProject(name = "Yeni proje") {
   return {
     id: "p_" + uid(), name, created: Date.now(), format: "9:16", duration: 15, setting: "", style: "photoreal cinematic commercial, natural light",
-    brand: "", imageModel: "nano_banana_pro", videoModel: "seedance_2_5", useModels: false, boardApproved: false, logo: null, legal: "", endText: "", music: null, uploaded: {},
+    brand: "", imageModel: "grok_image_2", videoModel: "seedance_2_5", useModels: false, boardApproved: false, logo: null, legal: "", endText: "", music: null, uploaded: {},
     products: [], models: [], outfits: [], refs: [], shots: [], costs: [], exports: [],
   };
 }
@@ -93,7 +112,7 @@ async function loadProjects() {
   if (!projects.length) { const p = newProject("İlk proje"); await DB.put("projects", p.id, p); projects = [p]; }
   const last = localStorage.getItem("zm-last");
   P = projects.find(p => p.id === last) || projects[0];
-  for (const p of projects) { p.imageModel ||= "nano_banana_pro"; p.videoModel ||= "seedance_2_5"; p.boardApproved ??= false; p.useModels ??= p.models.length > 0; }
+  for (const p of projects) { if (!MODELS.image[p.imageModel]) p.imageModel = "grok_image_2"; if (!MODELS.video[p.videoModel]) p.videoModel = "seedance_2_5"; p.boardApproved ??= false; p.useModels ??= p.models.length > 0; }
 }
 function setPath(obj, path, val) { const ks = path.split("."); let o = obj; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks.at(-1)] = val; }
 const byId = (arr, id) => arr.find(x => x.id === id);
@@ -103,7 +122,7 @@ async function api(path, { method = "GET", body } = {}) {
   if (!S.proxy || !S.token) throw new Error("Önce Bağlantı adımında proxy adresi ve uygulama anahtarını girin.");
   const r = await fetch(S.proxy + "/api" + path, { method, headers: { "x-app-token": S.token, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = { raw: t }; }
-  if (!r.ok) throw new Error(`API ${r.status}: ${t.slice(0, 300)}`);
+  if (!r.ok) { const d = j?.detail || j?.error || t; throw new Error(r.status === 401 ? "Erişim anahtarı yanlış." : `Higgsfield: ${typeof d === "string" ? d : JSON.stringify(d)}`.slice(0, 300)); }
   return j;
 }
 async function uploadBlob(id) {
@@ -121,11 +140,8 @@ function fill(tpl, vars) {
   return tpl;
 }
 function logCost(kind, label, usd) { P.costs.push({ t: Date.now(), kind, label, usd: +usd.toFixed(4) }); save(); updateCost(); }
-async function submit(kind, vars, label, usd) {
-  const t = kind === "cutout" ? DEFAULT_TEMPLATES.cutout : MODELS[kind][kind === "image" ? P.imageModel : P.videoModel];
-  if (!t?.path) throw new Error(kind === "cutout" ? "Arka plan temizleme henüz bağlı değil." : "Model seçilmemiş (Proje adımı).");
-  const body = fill(t.body, vars);
-  const j = await api(t.path, { method: "POST", body });
+async function submit(kind, req, label, usd) {
+  const j = await api(req.path, { method: "POST", body: req.body });
   const id = j.request_id || j.id || j.requestId; if (!id) throw new Error("İstek kimliği dönmedi: " + JSON.stringify(j).slice(0, 200));
   logCost(kind, label, usd); return id;
 }
@@ -143,7 +159,8 @@ async function waitResult(id, onTick) {
 async function fetchToBlob(url) { const r = await fetch(url); if (!r.ok) throw new Error("İndirme " + r.status); return putBlob(await r.blob()); }
 async function genImage(prompt, imageBlobIds, aspect, label) {
   const urls = []; for (const b of imageBlobIds.filter(Boolean)) urls.push(await uploadBlob(b));
-  const id = await submit("image", { prompt, image_urls: urls, aspect }, label, MODELS.image[P.imageModel].usd);
+  const m = MODELS.image[P.imageModel] || MODELS.image.grok_image_2;
+  const id = await submit("image", m.build(prompt, urls, aspect), label, m.usd);
   const j = await waitResult(id); const u = resultURL(j); if (!u) throw new Error("Sonuç görseli yok");
   return fetchToBlob(u);
 }
@@ -537,9 +554,11 @@ async function genTake(i, mode) {
     const urls = []; for (const b of refImgs) urls.push(await uploadBlob(b));
     const ref = s.ref && byId(P.refs, s.ref.refId); const rs = ref && byId(ref.shots || [], s.ref.shotId);
     const vrefs = rs?.clip ? [await uploadBlob(rs.clip)] : [];
-    const start = s.startFrame ? await uploadBlob(s.startFrame) : null;
     const dur = +(s.genDur || 5);
-    const id = await submit("video", { prompt, image_urls: urls, start_image: start, video_refs: vrefs, duration: dur, aspect: P.format, resolution: mode === "final" ? "1080p" : "480p", draft: mode === "draft" },
+    const vm = MODELS.video[P.videoModel] || MODELS.video.seedance_2_5;
+    if (vm.kling && !s.startFrame) { take.status = "başlangıç karesi üretiliyor"; if (step === "prod") render(); await genFrame(i); }
+    const startUrl = s.startFrame ? await uploadBlob(s.startFrame) : null;
+    const id = await submit("video", buildVideo(vm, { prompt, startUrl, refUrls: urls, videoUrls: vm.kling ? [] : vrefs, dur, mode }),
       `Sahne ${i + 1} ${mode === "final" ? "final" : "taslak"}`, dur * MODELS.video[P.videoModel][mode === "final" ? "final" : "draft"]);
     take.reqId = id; take.status = "sırada"; save(); if (step === "prod") render();
     const j = await waitResult(id, st => { if (take.status !== st) { take.status = st; if (step === "prod") render(); } });
@@ -589,7 +608,7 @@ const ACTS = {
   delItem: el => { if (!confirm("Silinsin mi?")) return; if (el.dataset.list === "shots") unapprove(); const arr = P[el.dataset.list]; const [x] = arr.splice(el.dataset.i, 1); if (el.dataset.list === "models") P.outfits = P.outfits.filter(o => o.modelId !== x.id); save(); render(); },
   cutout: el => busy(el, async () => { const p = P.products[el.dataset.i];
     if (!DEFAULT_TEMPLATES.cutout.path) { toast("Arka plan temizleme yakında eklenecek. Şimdilik fotoğraf olduğu gibi kullanılır."); return; }
-    const id = await submit("cutout", { image: await uploadBlob(p.img) }, `${p.name} arka plan`, 0.02); const j = await waitResult(id); p.cutout = await fetchToBlob(resultURL(j)); save(); render(); }),
+    const id = null; throw new Error("Arka plan temizleme yakında"); const j = await waitResult(id); p.cutout = await fetchToBlob(resultURL(j)); save(); render(); }),
   addModel: () => { P.models.push({ id: uid(), name: "", desc: "", photo: null, sheet: null }); save(); render(); },
   sheet: el => busy(el, async () => { const m = P.models[el.dataset.i];
     const prompt = `Full-body fashion look photograph of ${m.desc || "the person in the reference photo"}${m.photo ? ", same face and identity as the reference photo" : ""}: a single person standing, entire body visible from head to toe including feet and shoes, nothing cropped, relaxed natural pose facing the camera, simple neutral light-grey studio background, soft even light, sharp focus, photoreal, vertical framing. Plain neutral casual clothing. No text, no logos.`;
