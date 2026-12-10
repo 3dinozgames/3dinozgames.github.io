@@ -42,6 +42,9 @@ Rules learned from real productions:
 - Claims (badges shown on screen): only product features the client explicitly states in the brief or that are clearly printed on the product (e.g. 'waterproof'). Never invent performance, health or price claims. Use each claim at most once, on the shot that best shows that feature; leave others empty.
 - If people are in the ad, each person keeps the same face, outfit and shoes in every shot; describe them consistently.
 - Frame prompts describe a single photoreal still (the opening frame) in the requested aspect ratio. Motion prompts describe what moves during the shot and the camera move; keep them short and concrete.
+- Motion must be physically plausible. Things that normally move only because a body moves them (shoes walking or running, clothes, bags, gloves) must never float, hop, slide or move on their own by default. The reliable way is a real person cropped to the product (e.g. shins-down framing, plain dark clothing) so the motion is a natural human gait.
+- Only if the confirmed direction explicitly asks for an invisible wearer: the opening frame must already be a real mid-stride contact pose — one shoe planted flat on the ground carrying weight, the other behind it with the heel lifted and the toe just pushing off, staggered front/back (never side by side at the same height), shoes shaped as if feet are inside, with contact shadows. The motion prompt must spell out a natural running gait cycle: alternating left/right steps, heel strike, roll, toe-off, about 2-3 steps per second, never both shoes in the air at the same height, no hopping, bouncing, sliding or spinning.
+- When a confirmed creative direction is given, it overrides your own interpretation of the brief.
 - Write prompts in English. Write titles and notes for the user in Turkish.`;
 
 /* ---------- durum ---------- */
@@ -62,7 +65,7 @@ async function planStoryboard() {
     content.push({ type: "text", text: `Person ${i}: ${m.name || ""} ${m.desc || ""}. Outfit (locked for every shot): ${outfitText(o) || (o?.desc || "as in outfit photo") + (op ? `, wearing product \"${op.name}\"` : "")}` });
     if (m.sheet || m.photo) content.push(imgPart(await blobB64(m.sheet || m.photo))); if (o?.img) content.push(imgPart(await blobB64(o.img))); }
   refsToContent(content);
-  content.push({ type: "text", text: `Brief (Turkish, from the client): ${w.brief}
+  content.push({ type: "text", text: `Brief (Turkish, from the client): ${w.brief}${w.interp ? `\nCONFIRMED CREATIVE DIRECTION (the client approved exactly this; follow it): ${w.interp.text} — ${w.interp.brief_en || ""}` : ""}
 Brand: ${P.brand || "-"} · Platform/format: ${P.platform ? PLATFORMS[P.platform].name + " " + (P.placement || "") : ""} ${P.format} · Total duration: ${P.duration} s (end card 2 s included)
 People in the ad: ${P.useModels && P.models.length ? `yes — use the listed people (by index in "people") in most shots, wearing their locked outfit and the product; mix full-body, mid and product close-up shots` : "no — product only, no people or hands"}
 Claims the client already confirmed (use these if relevant): ${JSON.stringify(verifiedClaims())}
@@ -92,7 +95,7 @@ async function makeFrame(ws, render) {
     ws.status = "kare kontrol ediliyor"; save(); render();
     const content = [{ type: "text", text: "Product reference photo(s):" }]; for (const b of refs.slice(0, 2)) content.push(imgPart(await blobB64(b)));
     content.push({ type: "text", text: `Generated opening frame for shot "${ws.title}" (intended: ${prompt}):` }, imgPart(await blobB64(fid, 900)));
-    content.push({ type: "text", text: `Review it like a strict ad director. Check: product identical to reference (shape, colors, logo, printed text legible and correct), composition fits ${P.format}, product large and clear, photoreal, no added text or artifacts, nothing glowing. Return ONLY JSON {"score":0-10,"ok":true|false,"issues":"TR short","better_prompt":"EN improved frame prompt if not ok"}` });
+    content.push({ type: "text", text: `Review it like a strict ad director. Check: product identical to reference (shape, colors, logo, printed text legible and correct), composition fits ${P.format}, product large and clear, photoreal, no added text or artifacts, nothing glowing. The opening pose must be physically plausible for the motion that follows${W().interp ? ` (client direction: ${W().interp.text})` : ""}: e.g. shoes meant to walk or run must be in a real mid-stride contact pose, not floating or side by side in the air — score at most 4 if not. Return ONLY JSON {"score":0-10,"ok":true|false,"issues":"TR short","better_prompt":"EN improved frame prompt if not ok"}` });
     let rv; try { rv = parseJSON(await claude(content, { system: DIRECTOR_RULES, maxTokens: 800 })); } catch { rv = { score: 6, ok: true, issues: "" }; }
     if (!best || rv.score > best.score) best = { fid, score: rv.score, issues: rv.issues };
     wlog(`${ws.title}: kare puanı ${rv.score}/10${rv.ok ? "" : " — " + (rv.issues || "")}`);
@@ -124,7 +127,7 @@ async function makeVideo(ws, rerender) {
     const content = [{ type: "text", text: "Product reference:" }, imgPart(await blobB64(shotRefs(ws)[0]))];
     content.push({ type: "text", text: `Frames of the generated ${duration.toFixed(1)} s clip for shot "${ws.title}", sampled at ${times.map(t => t.toFixed(1)).join(", ")} s. Planned camera: ${MOVE_EN[ws.move]}. The edit uses ${ws.dur} s of it.${note ? ` The client rejected the previous version because (TR): "${note}" — fail the clip if these problems are still visible.` : ""}` });
     frames.forEach(f => content.push(imgPart(f)));
-    content.push({ type: "text", text: `Review strictly: product stays identical (logo/text legible, no morphing), motion looks natural, no glowing parts, no warped hands/faces, no added text. Choose the best start second for a ${ws.dur} s cut (0 to ${(duration - ws.dur).toFixed(1)}). Return ONLY JSON {"score":0-10,"ok":true|false,"start":0.0,"issues":"TR short","better_motion":"EN improved motion prompt if not ok"}` });
+    content.push({ type: "text", text: `Review strictly: product stays identical (logo/text legible, no morphing), motion looks natural and physically plausible, no glowing parts, no warped hands/faces, no added text.${W().interp ? ` The client approved this direction: "${W().interp.text}" — if the motion does not match it (e.g. shoes hop, bounce, float or slide instead of a natural running/walking gait), score at most 4.` : ""} Always write "issues" in Turkish when score < 8. Choose the best start second for a ${ws.dur} s cut (0 to ${(duration - ws.dur).toFixed(1)}). Return ONLY JSON {"score":0-10,"ok":true|false,"start":0.0,"issues":"TR short","better_motion":"EN improved motion prompt if not ok"}` });
     let rv; try { rv = parseJSON(await claude(content, { system: DIRECTOR_RULES, maxTokens: 700 })); } catch { rv = { score: 6, ok: true, start: 0.3 }; }
     const start = clamp(+rv.start || 0, 0, Math.max(0, duration - ws.dur - 0.05));
     if (!best || rv.score > best.score) best = { blob, duration, score: rv.score, start, issues: rv.issues };
@@ -154,10 +157,13 @@ async function runVideos() {
   try { w.stage = "video"; save(); step = "w3"; render();
     await pool(w.shots.filter(s => !s.video), 4, ws => makeVideo(ws, wzRender));
     if (w.shots.some(s => !s.video)) throw new Error("Bazı sahnelerin videosu üretilemedi; sahnenin yanındaki 'Tekrar dene' ile yeniden deneyin.");
+    const weak = w.shots.filter(s => s.videoChecked !== false && (s.videoScore ?? 10) < 7);
+    if (weak.length && !w.forceEdit) { w.gate = weak.map(s => s.id); wlog(`${weak.length} sahne beklenen kaliteye ulaşmadı — montaj sizin kararınızı bekliyor`); ok = "gate"; return; }
+    w.gate = null; w.forceEdit = false;
     syncShots(); wlog("Montaj yapılıyor (Kampanya şablonu)…"); w.status = "montaj"; w.phase = "edit"; wzRender();
     P.editStyle ||= "campaign"; const id = await exportVideo(P.format, 1, m => { w.status = m; const el = document.getElementById("wzstat"); if (el) el.textContent = m; });
     w.final = id; w.status = ""; wlog(w.shots.every(s => s.videoChecked) ? "Reklam hazır ✓" : "Reklam hazır — kontrol edilemeyen sahneler var, lütfen izleyin"); ok = true; }
-  catch (e) { wlog("Hata: " + e.message); toast(e.message, 8000); } finally { wzBusy = false; w.running = false; w.phase = ""; save(); wzRender(); if (ok) notifyDone("Reklam videosu hazır", "İzleyip indirebilirsiniz."); }
+  catch (e) { wlog("Hata: " + e.message); toast(e.message, 8000); } finally { wzBusy = false; w.running = false; w.phase = ""; save(); wzRender(); if (ok === "gate") notifyDone("Videolara bakmanız gerekiyor", "Bazı sahneler beklenen kaliteye ulaşmadı."); else if (ok) notifyDone("Reklam videosu hazır", "İzleyip indirebilirsiniz."); }
 }
 function wzRender() { if (["w1", "w2", "w3"].includes(step)) render(); }
 
@@ -303,7 +309,10 @@ function secVideo() { const w = W(); const fin = w.final || (P.isDemo ? P.export
       ${(P.exports || []).filter(x => x.blob !== fin && x.fmt !== P.format).map(x => `<div class="row" style="margin-top:8px"><b>${x.fmt}</b><span class="muted small">${x.W}×${x.H}</span><div class="grow"></div><button class="ghost" data-act="download" data-b="${x.blob}" data-n="${esc(fileName(x.fmt))}">İndir</button></div>`).join("")}
       <label>Başka boyutta çıkar</label><div class="row">${others.map(f => `<button class="sm ghost" data-act="wzFmt" data-f="${f}">${f}</button>`).join("")}</div></div>
     ${demo ? "" : `<button class="ghost sm" data-act="wzBackBoard" style="margin-top:12px">Storyboard'a dön ve sahneleri değiştir</button>`}</div></div>` : ""}
-  <details class="wzdet" id="vdet" ${!fin || vDetOpen || vRedo != null ? "open" : ""}><summary>Sahne videoları</summary><div class="sbgrid" style="margin-top:10px;--ar:${(P.format || "9:16").replace(":", " / ")}">${w.shots.map((s, i) => `<div class="card sbcard ${s.video && s.videoChecked === false && !w.userOK && !demo ? "unchk" : ""}"><div class="sbimg">${s.video ? `<video data-blob="${s.video}" data-poster="${s.frame || ""}" muted loop playsinline controls></video>` : s.frame ? `<img data-blob="${s.frame}">` : ""}</div>
+  ${w.gate?.length && !wzBusy && !fin ? `<div class="card gatecard"><h3 style="margin:0 0 6px;color:#ffd27a">${w.gate.length} sahne beklenen kaliteye ulaşmadı</h3><p class="muted small" style="margin:0 0 10px">Bu yüzden montajı otomatik yapmadım. Aşağıda sorunlu sahneleri izleyin: beğenmediğinizi notla yeniden üretin ya da yine de montajlayın.</p>
+    ${w.shots.map((s, i) => w.gate.includes(s.id) ? `<div class="small" style="margin:4px 0"><b>${i + 1}. ${esc(s.title)}</b> — ${s.videoScore}/10${s.videoIssues ? ": " + esc(s.videoIssues) : ""}</div>` : "").join("")}
+    <div class="row" style="margin-top:10px"><button class="ghost" data-act="wzForceEdit">Yine de montajla</button></div></div>` : ""}
+  <details class="wzdet" id="vdet" ${!fin || vDetOpen || vRedo != null || W().gate?.length ? "open" : ""}><summary>Sahne videoları</summary><div class="sbgrid" style="margin-top:10px;--ar:${(P.format || "9:16").replace(":", " / ")}">${w.shots.map((s, i) => `<div class="card sbcard ${(s.video && s.videoChecked === false && !w.userOK && !demo) || w.gate?.includes(s.id) ? "unchk" : ""}"><div class="sbimg">${s.video ? `<video data-blob="${s.video}" data-poster="${s.frame || ""}" muted loop playsinline controls></video>` : s.frame ? `<img data-blob="${s.frame}">` : ""}</div>
     <div class="row" style="flex-wrap:nowrap;margin-top:8px"><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div>${s.video ? (s.videoChecked === false && !demo ? `<span class="tag warn">kontrol edilemedi</span>` : `<span class="tag ok">hazır</span>`) : `<span class="tag">${esc(s.status || "bekliyor")}</span>`}</div>
     ${s.videoIssues ? `<div class="small" style="color:#ffb38a">${esc(s.videoIssues)}</div>` : ""}${s.lastNote && s.video ? `<div class="small muted">Son notunuz: ${esc(s.lastNote)}</div>` : ""}
     ${s.video && !wzBusy && !demo ? (vRedo === i ? `<div class="redobox"><textarea id="redoNote" rows="3" placeholder="Beğenmediğiniz yerleri yazın (isteğe bağlı): ör. ayakkabının logosu bozuluyor, kamera çok hızlı, sondaki el garip duruyor…"></textarea><div class="row" style="margin-top:6px"><button class="sm" data-act="wzRedoGo" data-i="${i}">Bu notla yeniden üret</button><button class="sm ghost" data-act="wzRedoX">Vazgeç</button></div></div>` : `<button class="sm ghost" data-act="wzRedo" data-i="${i}" style="margin-top:6px">↻ Yeniden üret</button>`) : ""}
@@ -792,3 +801,39 @@ async function printBoard() { const shots = W().shots.map((s, i) => ({ ...s, n: 
   ov.querySelector(".sv-body").innerHTML = `<div class="small muted" style="margin-bottom:10px">Görsele sağ tıklayıp "Resmi farklı kaydet" ile kaydedebilir ya da İndir'e basabilirsiniz.</div>` + urls.map((u, i) => `<div class="sv-page"><img src="${u}" alt="Storyboard ${i + 1}"><a class="btn sm" href="${u}" download="${base}_storyboard${pages.length > 1 ? "_" + (i + 1) : ""}.png">İndir${pages.length > 1 ? ` (${i + 1}/${pages.length})` : ""}</a></div>`).join(""); }
 document.addEventListener("click", e => { const t = e.target.closest("[data-sv]"); if (t?.dataset.sv === "close") document.getElementById("sheetView")?.classList.remove("on"); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("sheetView")?.classList.remove("on"); });
+
+/* ---------- "Bunu mu demek istediniz?" — tarifi üretimden önce teyit ettir ---------- */
+async function interpretBrief() {
+  const w = W(); const prods = P.products.filter(p => p.img); const content = [];
+  for (const [i, p] of prods.entries()) { content.push({ type: "text", text: `Product ${i}: ${p.name || "product"}${p.desc ? " — " + p.desc : ""}` }); content.push(imgPart(await blobB64(p.img, 700))); }
+  content.push({ type: "text", text: `Client brief (Turkish): ${w.brief}
+People/models in the ad: ${P.useModels && P.models.length ? "yes" : "no"} · Format ${P.format} · ${P.duration} s
+Before anything is generated, confirm with the client what they mean, like a search engine's "Did you mean…?". Be short and concrete.
+Also judge feasibility with today's image-to-video models. If the literal brief is likely to fail (e.g. objects moving with no body, readable text in motion, complex hand interaction, liquids, crowds), say so in one short Turkish sentence in "risk" and put the safest version that still delivers the same feeling FIRST, marked recommended. If the brief is clear and safe, give just one option.
+Return ONLY JSON {"risk":"TR one short sentence or empty","options":[{"label":"TR 2-4 words","text":"TR one or two short sentences: what the viewer will see","recommended":true,"brief_en":"EN creative direction for the director: subject, how it moves physically, framing, mood, setting"}]} (max 3 options)` });
+  const r = parseJSON(await claude(content, { system: DIRECTOR_RULES, maxTokens: 1200 }));
+  w.interpAsk = { risk: r.risk || "", options: (r.options || []).slice(0, 3), for: w.brief }; save();
+}
+function interpCard() { const w = W(), a = w.interpAsk; if (!a) return "";
+  return `<div class="card interp"><div class="qt" style="margin-bottom:4px">Bunu mu demek istediniz?</div>
+    <div class="small muted" style="margin-bottom:12px">Tarifiniz: “${esc(w.brief)}”</div>
+    ${a.risk ? `<div class="warnbox" style="margin-bottom:12px">⚠ ${esc(a.risk)}</div>` : ""}
+    <div class="iopts">${a.options.map((o, i) => `<button class="iopt" data-act="wzInterp" data-i="${i}"><b>${esc(o.label)}${o.recommended && a.options.length > 1 ? ` <span class="tag ok">önerilen</span>` : ""}</b><span>${esc(o.text)}</span><em>Evet, bunu kastettim →</em></button>`).join("")}</div>
+    <div class="row" style="margin-top:12px"><span class="small muted">Hiçbiri değil mi?</span><button class="sm ghost" data-step="s_prod">Tarifi düzelt</button></div></div>`; }
+let interpBusy = false;
+async function askInterp() { const w = W(); interpBusy = true; render();
+  try { await interpretBrief(); } catch (e) { toast("Tarif yorumlanamadı: " + e.message, 6000); } finally { interpBusy = false; render(); } }
+{ const _v = VIEWS.w2;
+  VIEWS.w2 = () => { const w = W();
+    if (!w.shots.length && !wzBusy && (interpBusy || (w.interpAsk && w.interpAsk.for === w.brief && !(w.interp && w.interp.for === w.brief))))
+      return stepHead("Storyboard", "Üretime başlamadan önce tarifinizi doğru anladığımızı teyit edelim.") + (interpBusy ? `<div class="card planload">${drawLoader("Tarifiniz okunuyor…")}</div>` : interpCard());
+    return _v(); }; }
+{ const _p = ACTS.wzPlan2;
+  ACTS.wzPlan2 = el => { const w = W(); if (!prodDone()) return; if (!AUTH()) return askKey();
+    if (!(w.interp && w.interp.for === w.brief)) { if (w.shots.length && !confirm("Mevcut storyboard ve video silinip yeniden planlansın mı?")) return; w.shots = []; w.final = null; w.stage = "brief"; save(); askInterp(); return; }
+    _p(el); }; }
+Object.assign(ACTS, {
+  wzInterp: el => { const w = W(); const o = w.interpAsk.options[+el.dataset.i]; w.interp = { ...o, for: w.brief }; wlog(`Onaylanan yön: ${o.label} — ${o.text}`); save(); askNotify(); w.shots = []; w.final = null; w.stage = "brief"; runBoard(); render(); },
+  wzForceEdit: () => { const w = W(); w.forceEdit = true; runVideos(); },
+});
+{ const _r = ACTS.wzReplan2; ACTS.wzReplan2 = el => { const w = W(); if (!(w.interp && w.interp.for === w.brief)) { if (!confirm("Storyboard baştan planlansın mı? Mevcut kareler silinir.")) return; w.shots = []; w.final = null; w.stage = "brief"; save(); askInterp(); return; } _r(el); }; }

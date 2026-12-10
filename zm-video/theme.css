@@ -270,3 +270,12 @@ img.zoomable{cursor:zoom-in;transition:transform .2s}.sbimg:hover img.zoomable{t
 #userMenu button{text-align:left;justify-content:flex-start}
 #cloudState:empty{display:none}
 .logincard input{width:100%;box-sizing:border-box}
+/* bunu mu demek istediniz */
+.interp .iopts{display:grid;gap:10px}
+.iopt{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:16px 18px;border-radius:14px;background:#161616;border:1px solid var(--line);color:var(--ink,#fff);text-transform:none;font:inherit;cursor:pointer;height:auto;width:100%}
+.iopt:hover{border-color:var(--or)}
+.iopt b{font-family:var(--disp);font-size:17px;display:flex;gap:8px;align-items:center}
+.iopt span{color:rgba(255,255,255,.8);line-height:1.5}
+.iopt em{font-style:normal;color:var(--or);font-size:13px;font-weight:600}
+.gatecard{border-color:#ffd27a55}
+.iopt,.iopt b{color:#F7F7F8!important}.iopt span{color:rgba(247,247,248,.8)!important}.iopt em{color:var(--or)!important}.iopt{background:#161616!important}
