@@ -340,8 +340,9 @@ const STEPS = [
 let step = "home";
 function updateCost() { if (!P) { $("#costBadge").textContent = ""; $("#costBadge").style.display = "none"; return; } $("#costBadge").style.display = ""; const t = P.costs.reduce((a, c) => a + c.usd, 0); $("#costBadge").textContent = "$" + t.toFixed(2); }
 function renderTop() {
-  $("#curProj").innerHTML = P && step !== "home" ? `<span class="muted">Proje:</span> <b>${esc(P.name)}</b>` : "";
-  $("#steps").innerHTML = `<a data-step="home" class="${step === "home" ? "on" : ""}"><b>☰</b>Projelerim</a>` + (P && step !== "home" ? `<div class="navproj">${esc(P.name)}</div>` + STEPS.map(([k, n], i) => (k === "models" || k === "outfits") && !P.useModels ? `<a class="off" title="Projede manken yok. Proje adımında 'Videoda manken olacak' seçeneğini açın."><b>${i + 1}</b>${n}</a>` : `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}${(k === "prod" || k === "edit") && !P.boardApproved ? ' <span title="Storyboard onayı gerekli">🔒</span>' : ""}</a>`).join("") : "");
+  $("#curProj").innerHTML = P && step !== "home" ? `<span class="muted">Açık proje:</span> <b>${esc(P.name)}</b>` : "";
+  $("#myProj").classList.toggle("on", step === "home");
+  $("#steps").innerHTML = `<a data-step="home" class="${step === "home" ? "on" : ""}"><b>📁</b>Projelerim</a>` + (P && step !== "home" ? `<div class="navproj">${esc(P.name)}</div>` + STEPS.map(([k, n], i) => (k === "models" || k === "outfits") && !P.useModels ? `<a class="off" title="Projede manken yok. Proje adımında 'Videoda manken olacak' seçeneğini açın."><b>${i + 1}</b>${n}</a>` : `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}${(k === "prod" || k === "edit") && !P.boardApproved ? ' <span title="Storyboard onayı gerekli">🔒</span>' : ""}</a>`).join("") : "");
   updateCost();
 }
 function render() { if (!P) step = "home"; if ((step === "models" || step === "outfits") && !P.useModels) step = "proj"; renderTop(); const v = $("#view"); v.innerHTML = VIEWS[step](); hydrate(v); afterRender[step]?.(); }
@@ -763,6 +764,7 @@ document.addEventListener("input", e => {
 });
 $("#newProj").onclick = () => { step = "home"; render(); setTimeout(() => $("#newName")?.focus(), 50); };
 $("#curProj").onclick = () => { step = "home"; render(); };
+$("#myProj").onclick = () => { step = "home"; render(); };
 
 async function checkConn() {
   const el = $("#connState");
