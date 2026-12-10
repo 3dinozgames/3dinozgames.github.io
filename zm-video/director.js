@@ -24,7 +24,7 @@ async function blobB64(id, max = 768) {
 const imgPart = data => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } });
 async function videoFrames(blobId, times, max = 640) {
   const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.src = await blobURL(blobId);
-  await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("Video açılamadı")); });
+  await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("Video açılamadı")); setTimeout(() => j(new Error("Video tarayıcıda açılamadı")), 15000); });
   const c = document.createElement("canvas"); const s = Math.min(1, max / Math.max(v.videoWidth, v.videoHeight)); c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
   const out = [];
   for (const t of times) { await new Promise(r => { v.onseeked = r; v.currentTime = Math.min(t, v.duration - 0.05); }); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); out.push(c.toDataURL("image/jpeg", 0.8).split(",")[1]); }
@@ -110,7 +110,8 @@ async function makeVideo(ws, rerender) {
     const j = await waitResult(id, st => { ws.status = "video: " + st; rerender(); });
     const blob = await fetchToBlob(resultURL(j));
     ws.status = "Claude videoyu izliyor"; save(); rerender();
-    const times = [0.2, gen * 0.25, gen * 0.5, gen * 0.75, gen - 0.2]; const { frames, duration } = await videoFrames(blob, times);
+    const times = [0.2, gen * 0.25, gen * 0.5, gen * 0.75, gen - 0.2]; let frames, duration;
+    try { ({ frames, duration } = await videoFrames(blob, times)); } catch (e) { wlog(`${ws.title}: video önizlenemedi, kontrol atlandı`); best = { blob, duration: gen, score: 0, start: 0.3, issues: "" }; break; }
     const content = [{ type: "text", text: "Product reference:" }, imgPart(await blobB64(shotRefs(ws)[0]))];
     content.push({ type: "text", text: `Frames of the generated ${duration.toFixed(1)} s clip for shot "${ws.title}", sampled at ${times.map(t => t.toFixed(1)).join(", ")} s. Planned camera: ${MOVE_EN[ws.move]}. The edit uses ${ws.dur} s of it.` });
     frames.forEach(f => content.push(imgPart(f)));
