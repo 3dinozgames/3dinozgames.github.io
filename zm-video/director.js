@@ -506,9 +506,9 @@ VIEWS.w1 = () => { const q = Q(); const curQ = QUICK.find(([pk, ik]) => P.platfo
   return stepHead("Birkaç soru", "Yanıtlarınıza göre sadece gereken adımlar açılır; diğerleri soldaki menüde kapalı görünür. Yanıtları istediğiniz zaman değiştirebilirsiniz.")
   + `<div class="card qcard"><div class="qt"><span class="qn">Q.01</span>Reklam nerede yayınlanacak?</div><div class="chips">${QUICK.map(([pk, ik, t]) => { const f = PLATFORMS[pk].items.find(x => x[0] === ik)[2]; return `<button class="chip ${curQ && curQ[0] === pk && curQ[1] === ik ? "on" : ""}" data-act="setPlace" data-p="${pk}" data-i="${ik}">${ratioIcon(f)}${t}<small>${f}</small></button>`; }).join("")}</div>
     <div class="qt" style="margin-top:16px;font-size:15px">Video kaç saniye olsun?</div><div class="chips">${[10, 15, 20, 30].map(d => `<button class="chip ${P.duration == d ? "on" : ""}" data-act="setDur" data-v="${d}">${d} sn</button>`).join("")}</div></div>`
-  + QUESTIONS.map(([k, t, yes, no], i) => `<div class="card qcard"><div class="qt"><span class="qn">Q.0${i + 2}</span>${t}</div><div class="choice">
+  + `<div class="qgrid">` + QUESTIONS.map(([k, t, yes, no], i) => `<div class="card qcard"><div class="qt"><span class="qn">Q.0${i + 2}</span>${t}</div><div class="choice">
       <button data-act="qset" data-k="${k}" data-v="1" class="${q[k] === true ? "on" : ""}"><b>${yes[0]}</b><small>${yes[1]}</small></button>
-      <button data-act="qset" data-k="${k}" data-v="0" class="${q[k] === false ? "on" : ""}"><b>${no[0]}</b><small>${no[1]}</small></button></div></div>`).join("")
+      <button data-act="qset" data-k="${k}" data-v="0" class="${q[k] === false ? "on" : ""}"><b>${no[0]}</b><small>${no[1]}</small></button></div></div>`).join("") + `</div>`
   + (qDone() ? "" : `<div class="small muted" style="margin:-4px 0 12px">Devam etmek için tüm soruları yanıtlayın.</div>`) + navBar("w1", qDone()); };
 
 VIEWS.s_prod = () => { const w = W(); if (!P.products.length) { P.products.push({ id: uid(), name: "", desc: "", img: null, imgs: [], cutout: null, claims: [] }); save(); }
@@ -522,7 +522,7 @@ VIEWS.s_prod = () => { const w = W(); if (!P.products.length) { P.products.push(
     <div class="row small" style="margin-top:6px"><span class="muted">Örnek:</span>${EX_BRIEFS.map(([t], k) => `<button class="sm ghost" data-act="wzEx" data-i="${k}">${t}</button>`).join("")}</div>
     <div class="grid" style="margin-top:6px"><div><label>Marka <span class="muted">(boşsa yapay zekâ üründen okur)</span></label>${inp("brand", P.brand, "ör. Lumberjack")}</div><div><label>Proje adı</label>${inp("name", P.name)}</div></div>
     <div class="small muted" style="margin-top:10px">Videodaki rozet yazıları (ör. "Su geçirmez") tarifinizden otomatik çıkarılır; storyboard'da düzeltebilirsiniz.</div></div>
-  <div id="wzCheck" class="small" style="margin:-4px 0 10px">${checkHTML()}</div>` + navBar("s_prod", prodDone()); };
+  <div id="wzCheck" class="small" style="margin:-4px 0 10px">${checkHTML()}</div></div></div>` + navBar("s_prod", prodDone()); };
 
 VIEWS.s_models = () => stepHead("Manken", "Hazır mankenlerden seçin ya da kendi mankeninizi ekleyin. Kıyafetleri mankenin yanındaki kutucuklardan verin.")
   + `<div class="card">${panelModels(true)}</div>` + navBar("s_models");
@@ -584,13 +584,13 @@ function prodCard(p, i) { const imgs = p.imgs?.length ? p.imgs : (p.img ? [p.img
     </div></div>`; }
 VIEWS.s_prod = () => { const w = W(); if (!P.products.length) { P.products.push(newProd()); save(); }
   return stepHead("Ürün ve tarif", "Ürünü fotoğraflarıyla ekleyin ya da ürün sayfasının linkini yapıştırın. Bir ürünün birden fazla fotoğrafı olabilir.")
-  + P.products.map(prodCard).join("") + `<button class="ghost" data-act="wzAddProd" style="margin:-4px 0 18px">+ Başka ürün ekle</button>`
+  + `<div class="prodlayout"><div>` + P.products.map(prodCard).join("") + `<button class="ghost" data-act="wzAddProd" style="margin:0 0 12px">+ Başka ürün ekle</button></div><div>`
   + `<div class="card"><div class="qt">Reklamı anlatın</div>
     <textarea id="wzBrief" style="min-height:110px" placeholder="Nerede geçsin, nasıl bir hava olsun, ürünün hangi özelliği öne çıksın? Birkaç cümle yeterli.">${esc(w.brief || "")}</textarea>
     <div class="row small" style="margin-top:6px"><span class="muted">Örnek:</span>${EX_BRIEFS.map(([t], k) => `<button class="sm ghost" data-act="wzEx" data-i="${k}">${t}</button>`).join("")}</div>
     <div class="grid" style="margin-top:6px"><div><label>Marka <span class="muted">(boşsa yapay zekâ üründen okur)</span></label>${inp("brand", P.brand, "ör. Lumberjack")}</div><div><label>Proje adı</label>${inp("name", P.name)}</div></div>
     <div class="small muted" style="margin-top:10px">Videodaki rozet yazıları (ör. "Su geçirmez") tarif ve ürün açıklamasından otomatik çıkarılır; storyboard'da düzeltebilirsiniz.</div></div>
-  <div id="wzCheck" class="small" style="margin:-4px 0 10px">${checkHTML()}</div>` + navBar("s_prod", prodDone()); };
+  <div id="wzCheck" class="small" style="margin:-4px 0 10px">${checkHTML()}</div></div></div>` + navBar("s_prod", prodDone()); };
 async function fetchFromLink(url) {
   let j = await grab(url); if (j.blob) return { title: "", description: "", blobs: [j.blob], found: 1, failed: 0 };
   if (isBlockedTitle(j.title)) throw Object.assign(new Error("Bu mağaza otomatik okumayı engelliyor."), { blocked: true });
@@ -703,3 +703,4 @@ Object.assign(ACTS, {
   refRole: el => { const r = refList()[+el.dataset.i]; r.roles ||= []; const k = el.dataset.k; r.roles = r.roles.includes(k) ? r.roles.filter(x => x !== k) : [...r.roles, k]; save(); render(); },
   refDel: el => { const refs = refList(); const r = refs[+el.dataset.i]; if (!confirm(`"${r.name}" kaldırılsın mı?`)) return; refs.splice(+el.dataset.i, 1); save(); render(); },
 });
+afterRender.s_logo = () => { if (document.getElementById("logoPrev")) drawLogoPrev(); };
