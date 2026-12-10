@@ -882,14 +882,43 @@ document.addEventListener("input", e => { if (e.target.id !== "wzBrief" || step 
 
 /* ---------- fikri görsellerle destekleme (moodboard) ---------- */
 let moodOpen = false;
-function moodHTML() { const w = W(); const m = w.mood || [];
-  if (!moodOpen && !m.length) return `<button class="moodbtn" data-act="moodOpen"><span class="mbi">🖼</span>Fikrimi görsellerle desteklemek istiyorum<small>Sürükle-bırak · çoklu seçim · Cmd+V</small></button>`;
-  return `<div class="moodbox" data-mooddrop="1"><div class="row" style="margin-bottom:8px"><b style="font-size:14px">Fikrinizi anlatan görseller</b><span class="small muted">— renk, ışık, mekân, kadraj, hava… (ürünün kendisi değil)</span><div class="grow"></div>${m.length ? "" : `<button class="sm ghost" data-act="moodClose">Kapat</button>`}</div>
+function moodHTML() { const w = W(); const m = w.mood || []; const mv = w.moodVids || [];
+  if (!moodOpen && !m.length && !mv.length) return `<button class="moodbtn" data-act="moodOpen"><span class="mbi">🖼</span>Fikrimi görsellerle desteklemek istiyorum<small>Görsel ya da video · dosya veya link · sürükle-bırak · Cmd+V</small></button>`;
+  return `<div class="moodbox" data-mooddrop="1"><div class="row" style="margin-bottom:8px"><b style="font-size:14px">Fikrinizi anlatan görseller ve videolar</b><span class="small muted">— renk, ışık, mekân, kadraj, hareket, hava… (ürünün kendisi değil)</span><div class="grow"></div>${m.length || mv.length ? "" : `<button class="sm ghost" data-act="moodClose">Kapat</button>`}</div>
     <div class="moodgrid">${m.map((b, j) => `<div class="sthumb"><img data-blob="${b}"><a data-act="moodRm" data-j="${j}" title="Kaldır">×</a></div>`).join("")}
-      <label class="addph moodadd"><b>+</b><span>Görsel ekle</span><input type="file" hidden multiple accept="image/*" data-file="moodImg"></label></div>
-    <div class="small muted" style="margin-top:6px">Sürükleyip bırakın, tek tek ya da birden çok seçin veya Cmd+V ile yapıştırın.${m.length ? ` · ${m.length} görsel` : ""}</div></div>`; }
-async function addMood(f) { if (!f?.type?.startsWith("image/")) return; const w = W(); w.mood ||= []; w.mood.push(await putBlob(f)); }
-async function moodToContent(content) { const m = (W().mood || []).slice(0, 8); if (!m.length) return;
+${mv.map((v, j) => `<div class="sthumb mvid" title="${esc(v.title || v.name || v.url || "")}">${v.frames?.[0] ? `<img src="data:image/jpeg;base64,${v.frames[0]}">` : `<div class="mvnone">🔗</div>`}<span class="mvbadge">${v.url && !v.frames?.length ? "link" : v.url ? "🔗 " + (v.dur ? v.dur + " sn" : "video") : "▶ " + (v.dur ? v.dur + " sn" : "")}</span><a data-act="moodVidRm" data-j="${j}" title="Kaldır">×</a></div>`).join("")}
+      ${moodBusy ? `<div class="sthumb mvid"><div class="mvnone small">işleniyor…</div></div>` : ""}
+      <label class="addph moodadd"><b>+</b><span>Görsel / video</span><input type="file" hidden multiple accept="image/*,video/*" data-file="moodImg"></label></div>
+    <div class="row moodlink"><input type="text" id="moodUrl" placeholder="ya da video linki yapıştırın (YouTube, Instagram, TikTok, Vimeo, .mp4…)"><button class="sm" data-act="moodLink" ${moodBusy ? "disabled" : ""}>Linki ekle</button></div>
+    ${mv.filter(v => v.note).map(v => `<div class="small" style="color:#ffb38a;margin-top:4px">${esc(v.note)}</div>`).join("")}
+    <div class="small muted" style="margin-top:6px">Sürükleyip bırakın, tek tek ya da birden çok seçin veya Cmd+V ile yapıştırın.${m.length ? ` · ${m.length} görsel` : ""}${mv.length ? ` · ${mv.length} video` : ""}</div></div>`; }
+async function addMood(f) { if (f?.type?.startsWith("video/")) return addMoodVideo(f, f.name); if (!f?.type?.startsWith("image/")) return; const w = W(); w.mood ||= []; w.mood.push(await putBlob(f)); }
+let moodBusy = false;
+/* videodan 6 kare: sadece kareler saklanır (büyük video dosyası buluta yüklenmez) */
+async function framesFromBlob(b) { const u = URL.createObjectURL(b); const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = u;
+  try { await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("Video açılamadı")); setTimeout(() => j(new Error("Video tarayıcıda açılamadı")), 20000); });
+    const dur = v.duration || 1, n = 6, times = Array.from({ length: n }, (_, k) => +((k + 0.5) * dur / n).toFixed(1));
+    const c = document.createElement("canvas"); const sc = Math.min(1, 384 / Math.max(v.videoWidth, v.videoHeight)); c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
+    const frames = []; for (const t of times) { await new Promise(r => { v.onseeked = r; v.currentTime = Math.min(t, dur - 0.05); }); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); frames.push(c.toDataURL("image/jpeg", 0.78).split(",")[1]); }
+    return { frames, times, dur: +dur.toFixed(1) }; } finally { URL.revokeObjectURL(u); } }
+async function addMoodVideo(b, name, url) { const w = W(); moodBusy = true; render();
+  try { const r = await framesFromBlob(b); (w.moodVids ||= []).push({ id: uid(), name: (name || "video").replace(/\.\w+$/, "").slice(0, 60), url: url || "", ...r }); }
+  catch (e) { toast((name || "Video") + ": " + e.message, 6000); } finally { moodBusy = false; save(); render(); } }
+async function addMoodLink(url) { url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; } if (!AUTH()) return askKey();
+  const w = W(); moodBusy = true; render();
+  try {
+    if (/\.(mp4|mov|webm|m4v)(\?|#|$)/i.test(url)) { try { const r = await fetch(url); if (r.ok && (r.headers.get("content-type") || "").startsWith("video/")) { const b = await r.blob(); moodBusy = false; return await addMoodVideo(b, url.split("/").pop().split("?")[0], url); } } catch { } }
+    let j = {}; try { j = await grab(url); } catch { }
+    const item = { id: uid(), url, title: (j.title || "").slice(0, 120), desc: (j.description || "").slice(0, 400), frames: [] };
+    for (const im of (j.images || []).slice(0, 2)) { try { const g = await grab(im, url); if (g.blob) { item.frames.push(await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(g.blob); })); break; } } catch { } }
+    if (!item.title && !item.frames.length) item.note = "Bu linkten bilgi alınamadı (site engelliyor olabilir). Videonun hareketini görebilmemiz için dosyasını indirip buraya sürükleyin.";
+    else item.note = "Linkten videonun kendisi değil, yalnızca başlığı ve kapak görseli alınabildi. Hareketi ve kurguyu görmemiz için video dosyasını yüklemek daha iyi sonuç verir.";
+    (w.moodVids ||= []).push(item); const inp = $("#moodUrl"); if (inp) inp.value = "";
+  } finally { moodBusy = false; save(); render(); } }
+async function moodToContent(content) { const m = (W().mood || []).slice(0, 8); const mv = (W().moodVids || []).slice(0, 4);
+  for (const v of mv) { content.push({ type: "text", text: v.frames?.length > 1 ? `Mood/reference VIDEO the client added${v.url ? ` (${v.url})` : ""}: ${v.dur || "?"} s, frames in time order at ${(v.times || []).join(", ")} s. Use it for motion, pacing, camera, light and mood only — never copy brands, people or text:` : `Mood/reference video LINK the client added: ${v.url}${v.title ? ` — title: "${v.title}"` : ""}${v.desc ? ` — description: ${v.desc}` : ""}. Only its cover image is available${v.frames?.length ? ":" : " (none)."}` });
+    for (const f of v.frames || []) content.push(imgPart(f)); }
+  if (!m.length) return;
   content.push({ type: "text", text: `Mood/reference images the client added to explain the idea (${m.length}). Use them for look, light, place, framing, mood and action only — the product itself must always come from the product photos:` });
   for (const b of m) { try { content.push(imgPart(await blobB64(b, 700))); } catch { } } }
 FILES.moodImg = async f => { await addMood(f); };
@@ -905,3 +934,9 @@ document.addEventListener("drop", async e => { const z = e.target.closest?.("[da
 document.addEventListener("paste", async e => { if (step !== "s_brief" || !document.querySelector("[data-mooddrop]")) return;
   const fs = [...(e.clipboardData?.items || [])].filter(x => x.type.startsWith("image/")).map(x => x.getAsFile()); if (!fs.length) return; e.preventDefault();
   for (const f of fs) await addMood(f); save(); render(); });
+
+Object.assign(ACTS, {
+  moodVidRm: el => { const w = W(); w.moodVids.splice(+el.dataset.j, 1); save(); render(); },
+  moodLink: () => addMoodLink($("#moodUrl")?.value),
+});
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "moodUrl") { e.preventDefault(); addMoodLink(e.target.value); } });
