@@ -80,7 +80,7 @@ const MOVE_EN = {
 function newProject(name = "Yeni proje") {
   return {
     id: "p_" + uid(), name, created: Date.now(), format: "9:16", duration: 15, setting: "", style: "photoreal cinematic commercial, natural light",
-    brand: "", imageModel: "nano_banana_pro", videoModel: "seedance_2_5", boardApproved: false, logo: null, legal: "", endText: "", music: null, uploaded: {},
+    brand: "", imageModel: "nano_banana_pro", videoModel: "seedance_2_5", useModels: false, boardApproved: false, logo: null, legal: "", endText: "", music: null, uploaded: {},
     products: [], models: [], outfits: [], refs: [], shots: [], costs: [], exports: [],
   };
 }
@@ -93,7 +93,7 @@ async function loadProjects() {
   if (!projects.length) { const p = newProject("İlk proje"); await DB.put("projects", p.id, p); projects = [p]; }
   const last = localStorage.getItem("zm-last");
   P = projects.find(p => p.id === last) || projects[0];
-  for (const p of projects) { p.imageModel ||= "nano_banana_pro"; p.videoModel ||= "seedance_2_5"; p.boardApproved ??= false; }
+  for (const p of projects) { p.imageModel ||= "nano_banana_pro"; p.videoModel ||= "seedance_2_5"; p.boardApproved ??= false; p.useModels ??= p.models.length > 0; }
 }
 function setPath(obj, path, val) { const ks = path.split("."); let o = obj; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks.at(-1)] = val; }
 const byId = (arr, id) => arr.find(x => x.id === id);
@@ -153,13 +153,14 @@ const ASPECT_EN = { "9:16": "Vertical 9:16", "1:1": "Square 1:1", "4:5": "Vertic
 function outfitFor(modelId) { return P.outfits.find(o => o.modelId === modelId); }
 function composePrompt(sh) {
   const prod = byId(P.products, sh.productId);
-  const people = (sh.modelIds || []).map(mid => { const m = byId(P.models, mid); if (!m) return ""; const o = outfitFor(mid); const op = o && byId(P.products, o.productId);
+  const people = (P.useModels ? sh.modelIds || [] : []).map(mid => { const m = byId(P.models, mid); if (!m) return ""; const o = outfitFor(mid); const op = o && byId(P.products, o.productId);
     return `${m.name || "model"} (${m.desc || "as in the reference photo"})${o ? `, wearing ${o.desc || "the outfit in the reference image"}` : ""}${op ? ` and ${op.name}` : ""}`; }).filter(Boolean);
+  if (!P.useModels) people.length = 0;
   const parts = [
     `${ASPECT_EN[P.format]} ${P.style}.`,
     sh.move ? `Camera: ${MOVE_EN[sh.move]}.` : "",
     sh.refNote ? `Camera reference: ${sh.refNote}.` : "",
-    people.length ? `Cast: ${people.join("; ")}. Keep faces, outfits and colors identical to the reference images.` : "",
+    people.length ? `Cast: ${people.join("; ")}. Keep faces, outfits and colors identical to the reference images.` : (!P.useModels ? "Product-only shot, no people, no hands, no models." : ""),
     sh.action ? `Action: ${sh.action}.` : "",
     P.setting ? `Setting: ${P.setting}.` : "",
     prod ? `Hero product: ${prod.name}${prod.desc ? " — " + prod.desc : ""}, exact shape, color and details as in the product reference image, clearly visible.` : "",
@@ -176,7 +177,7 @@ function checkRules() {
   sh.forEach((s, i) => {
     if (!s.productId) w.push(`Sahne ${i + 1}: ürün seçilmemiş.`);
     if (i && s.productId && s.productId === sh[i - 1].productId && s.claim) w.push(`Sahne ${i + 1}: aynı ürün arka arkaya.`);
-    (s.modelIds || []).forEach(mid => { if (!outfitFor(mid)) w.push(`Sahne ${i + 1}: ${byId(P.models, mid)?.name || "manken"} için kilitli kombin yok.`); });
+    (P.useModels ? s.modelIds || [] : []).forEach(mid => { if (!outfitFor(mid)) w.push(`Sahne ${i + 1}: ${byId(P.models, mid)?.name || "manken"} için kilitli kombin yok.`); });
   });
   const claims = sh.map(s => (s.claim || "").trim().toLowerCase()).filter(Boolean);
   claims.forEach((c, i) => { if (claims.indexOf(c) !== i) w.push(`"${c}" iddiası birden fazla sahnede.`); });
@@ -246,12 +247,18 @@ async function loadImg(id) { if (!id) return null; const img = new Image(); img.
 function wrap(ctx, text, maxW) { const words = text.split(/\s+/); const lines = []; let l = ""; for (const w of words) { const t = l ? l + " " + w : w; if (ctx.measureText(t).width > maxW && l) { lines.push(l); l = w; } else l = t; } if (l) lines.push(l); return lines; }
 async function drawOverlay(W, H, { claim, end } = {}) {
   const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d"); const u = Math.min(W, H) / 1080;
-  const logo = await loadImg(P.logo);
+  const logo = await loadImg(P.logo), logo2 = await loadImg(P.logo2);
+  const top = Math.max(60 * u, H * (H > W ? 0.09 : 0.05)), side = Math.max(40 * u, W * 0.05), bottomSafe = H * (H > W ? 0.80 : 0.86);
   if (end) {
     x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(0, 0, W, H);
-    if (logo) { const lw = W * 0.5, lh = lw * logo.height / logo.width; x.drawImage(logo, (W - lw) / 2, H * 0.40 - lh / 2, lw, lh); }
-    if (P.endText) { x.fillStyle = "#fff"; x.font = `700 ${Math.round(52 * u)}px Inter, Arial, sans-serif`; x.textAlign = "center"; wrap(x, P.endText, W * 0.8).forEach((ln, i) => x.fillText(ln, W / 2, H * 0.58 + i * 64 * u)); }
-  } else if (logo) { const lw = 220 * u, lh = lw * logo.height / logo.width; x.drawImage(logo, W - lw - 40 * u, Math.max(60 * u, H * 0.06), lw, lh); }
+    let y = H * 0.36;
+    if (logo) { let lw = W * 0.5, lh = lw * logo.height / logo.width; if (lh > H * 0.18) { lh = H * 0.18; lw = lh * logo.width / logo.height; } x.drawImage(logo, (W - lw) / 2, y - lh / 2, lw, lh); y += lh / 2 + 30 * u; }
+    if (logo2) { let lw = W * 0.3, lh = lw * logo2.height / logo2.width; if (lh > H * 0.1) { lh = H * 0.1; lw = lh * logo2.width / logo2.height; } x.drawImage(logo2, (W - lw) / 2, y, lw, lh); y += lh + 20 * u; }
+    if (P.endText) { x.fillStyle = "#fff"; x.font = `700 ${Math.round(52 * u)}px Inter, Arial, sans-serif`; x.textAlign = "center"; wrap(x, P.endText, W * 0.8).forEach((ln, i) => x.fillText(ln, W / 2, y + 60 * u + i * 64 * u)); }
+  } else if (logo && (P.logoPos || "tr") !== "none") {
+    const pos = P.logoPos || "tr"; let lw = W * (P.logoSize || 20) / 100, lh = lw * logo.height / logo.width; if (lh > H * 0.12) { lh = H * 0.12; lw = lh * logo.width / logo.height; }
+    const lx = pos[1] === "r" ? W - lw - side : side, ly = pos[0] === "t" ? top : bottomSafe - lh;
+    x.globalAlpha = (P.logoOpacity ?? 100) / 100; x.drawImage(logo, lx, ly, lw, lh); x.globalAlpha = 1; }
   if (claim) {
     x.font = `800 ${Math.round(58 * u)}px Inter, Arial, sans-serif`; x.textAlign = "center";
     const lines = wrap(x, claim.toLocaleUpperCase("tr"), W * 0.8); const y0 = H * 0.70;
@@ -282,7 +289,7 @@ async function exportVideo(fmt, scale, onProg) {
     await ffRun(["-ss", String(s.trimIn || 0), "-t", String(s.dur), "-i", "in.mp4", "-i", "ov.png", "-filter_complex", `[0:v]${fl},fps=30,setsar=1[v];[v][1:v]overlay=0:0${fade},format=yuv420p[o]`, "-map", "[o]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", `s${i}.mp4`]);
     list.push(`file 's${i}.mp4'`);
   }
-  if (P.logo || P.endText) {
+  if (P.logo || P.logo2 || P.endText) {
     onProg("Kapanış kartı…"); const last = shots.at(-1); const take = byId(last.takes, last.chosen);
     await writeBlob("in.mp4", take.blob); await ff.writeFile("ov.png", new Uint8Array(await (await drawOverlay(W, H, { end: true })).arrayBuffer()));
     const fr = last.frame?.[fmt] || {};
@@ -314,10 +321,10 @@ let step = localStorage.getItem("zm-step") || "proj"; if (step === "conn") step 
 function updateCost() { const t = P.costs.reduce((a, c) => a + c.usd, 0); $("#costBadge").textContent = "$" + t.toFixed(2); }
 function renderTop() {
   $("#projSel").innerHTML = projects.map(p => `<option value="${p.id}" ${p.id === P.id ? "selected" : ""}>${esc(p.name)}</option>`).join("");
-  $("#steps").innerHTML = STEPS.map(([k, n], i) => `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}${(k === "prod" || k === "edit") && !P.boardApproved ? ' <span title="Storyboard onayı gerekli">🔒</span>' : ""}</a>`).join("");
+  $("#steps").innerHTML = STEPS.map(([k, n], i) => (k === "models" || k === "outfits") && !P.useModels ? `<a class="off" title="Projede manken yok. Proje adımında 'Videoda manken olacak' seçeneğini açın."><b>${i + 1}</b>${n}</a>` : `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i + 1}</b>${n}${(k === "prod" || k === "edit") && !P.boardApproved ? ' <span title="Storyboard onayı gerekli">🔒</span>' : ""}</a>`).join("");
   updateCost();
 }
-function render() { renderTop(); const v = $("#view"); v.innerHTML = VIEWS[step](); hydrate(v); afterRender[step]?.(); }
+function render() { if ((step === "models" || step === "outfits") && !P.useModels) step = "proj"; renderTop(); const v = $("#view"); v.innerHTML = VIEWS[step](); hydrate(v); afterRender[step]?.(); }
 
 const fileBtn = (act, label, accept = "image/*", extra = "", multiple = false) => `<label class="row" style="display:inline-flex;margin:0"><span style="background:var(--or);border:1.5px solid var(--or);border-radius:8px;padding:7px 12px;cursor:pointer;color:#fff;font-weight:600">${label}</span><input type="file" hidden accept="${accept}" data-file="${act}" ${extra} ${multiple ? "multiple" : ""}></label>`;
 const img = (id, cls = "thumb") => id ? `<img class="${cls}" data-blob="${id}">` : `<div class="${cls}" style="display:grid;place-items:center;color:var(--mut)">görsel yok</div>`;
@@ -336,39 +343,63 @@ const VIEWS = {
       <label>Mekân / atmosfer (İngilizce yazarsanız daha iyi sonuç verir)</label>${area("setting", P.setting, "ör. snowy pine forest at golden hour, light snowfall, wooden logs, shallow stream")}
       <label>Görsel stil</label>${inp("style", P.style)}
     </div>
+    <div class="card"><h2 style="margin-top:0">Videoda manken olacak mı?</h2>
+      <div class="row">${[[false, "Hayır, sadece ürün", "Ürün çekimleri: masa üstü, doğa, stüdyo. Mankenler ve Kombinler adımları kapalı kalır."], [true, "Evet, manken olacak", "Mankenler ve Kombinler adımları açılır; her mankene bir kombin kilitlenir."]].map(([v, t, d]) => `<label class="row" style="flex:1;min-width:260px;flex-wrap:nowrap;margin:0;color:var(--tx);font-size:14px;cursor:pointer;border:1.5px solid ${P.useModels === v ? "var(--or)" : "var(--line)"};border-radius:8px;padding:10px 12px"><input type="radio" name="useModels" data-usemodels="${v}" ${P.useModels === v ? "checked" : ""}><span style="flex:1"><b>${t}</b><br><span class="muted small">${d}</span></span></label>`).join("")}</div></div>
     <div class="card"><h2 style="margin-top:0">Yapay zeka modelleri</h2><div class="grid" style="grid-template-columns:1fr 1fr">
       ${["image", "video"].map(k => `<div><label>${k === "image" ? "Görsel modeli (başlangıç kareleri, karakter kartı, kombin)" : "Video modeli (sahne videoları)"}</label>
         ${Object.entries(MODELS[k]).map(([id, m]) => `<label class="row" style="flex-wrap:nowrap;margin:6px 0;color:var(--tx);font-size:14px;cursor:pointer;border:1.5px solid ${P[k + "Model"] === id ? "var(--or)" : "var(--line)"};border-radius:8px;padding:8px 10px"><input type="radio" name="m_${k}" data-mpick="${k}" value="${id}" ${P[k + "Model"] === id ? "checked" : ""}><span style="flex:1;min-width:0"><b>${m.name}</b><br><span class="muted small">${m.note}${k === "video" ? ` · final ~$${(m.final * 5).toFixed(2)}/5 sn` : ` · ~$${m.usd.toFixed(2)}/görsel`}</span></span></label>`).join("")}</div>`).join("")}
     </div></div>
-    <div class="card"><h2 style="margin-top:0">Marka öğeleri</h2><div class="grid">
-      <div><label>Logo (şeffaf PNG)</label>${img(P.logo)}<div style="margin-top:6px">${fileBtn("logo", "Logo yükle", "image/png,image/*")}</div></div>
-      <div><label>Müzik</label>${P.music ? `<audio controls data-blob="${P.music}" style="width:100%"></audio>` : `<p class="muted small">yok</p>`}<div style="margin-top:6px">${fileBtn("music", "Müzik yükle", "audio/*")}</div></div>
-      <div style="grid-column:span 2"><label>Kapanış metni</label>${inp("endText", P.endText, "ör. Kış koleksiyonu Instreet'te")}
-        <label>Yasal metin (her sahnenin altında)</label>${area("legal", P.legal, "ör. Yapay zeka ile üretilmiştir. Ürünler renk, beden ve stok adedi olarak farklılık gösterebilir.")}</div></div></div>
+    <div class="card"><h2 style="margin-top:0">Marka logosu</h2>
+      <p class="muted small" style="margin-top:0">Reklamı yaptığınız markanın logosu (ör. Lumberjack). Yapay zeka videoya logo yazdıramaz; logo üretimden sonra videonun üstüne eklenir. Böylece her karede birebir doğru görünür.</p>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">
+      ${[["logo", "Ana marka logosu", "Her sahnede köşede ve kapanış kartında görünür."], ["logo2", "Mağaza / ortak logo (isteğe bağlı)", "ör. Instreet. Sadece kapanış kartında, ana logonun altında görünür."]].map(([k, t, d]) => `<div>
+        <label style="color:var(--tx);font-size:13px">${t}</label><div class="muted small" style="margin-bottom:6px">${d}</div>
+        <div class="thumb" style="aspect-ratio:2/1;display:grid;place-items:center;background-image:linear-gradient(45deg,#1a1a1a 25%,transparent 25%),linear-gradient(-45deg,#1a1a1a 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1a1a1a 75%),linear-gradient(-45deg,transparent 75%,#1a1a1a 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0">${P[k] ? `<img data-blob="${P[k]}" style="max-width:80%;max-height:80%">` : `<span class="muted small">logo yok</span>`}</div>
+        ${P[k + "Info"] ? `<div style="margin-top:4px">${P[k + "Info"].transparent ? `<span class="tag ok">şeffaf arka plan ✓</span>` : `<span class="tag bad">arka plan şeffaf değil</span>`}${P[k + "Info"].w < 800 ? `<span class="tag warn">düşük çözünürlük (${P[k + "Info"].w}px)</span>` : `<span class="tag ok">${P[k + "Info"].w}×${P[k + "Info"].h}px</span>`}</div>` : ""}
+        <div class="row" style="margin-top:6px">${fileBtn(k, P[k] ? "Değiştir" : "Logo yükle", "image/png,image/svg+xml,image/webp,image/*")}
+          ${P[k + "Info"] && !P[k + "Info"].transparent ? `<button class="sm" data-act="clearBg" data-k="${k}">Beyaz/düz arka planı temizle</button>` : ""}
+          ${P[k] ? `<button class="sm danger" data-act="rmLogo" data-k="${k}">Kaldır</button>` : ""}</div></div>`).join("")}
+      <div><label style="color:var(--tx);font-size:13px">Yerleşim</label>
+        <label>Sahnelerde konum</label>${sel("logoPos", P.logoPos || "tr", { tr: "Sağ üst köşe", tl: "Sol üst köşe", br: "Sağ alt köşe", bl: "Sol alt köşe", none: "Sahnelerde gösterme (sadece kapanış)" })}
+        <label>Boyut: <span id="lsv">${P.logoSize || 20}</span>% (görüntü genişliğine göre)</label><input type="range" min="10" max="40" step="1" value="${P.logoSize || 20}" data-lsize style="width:100%">
+        <label>Opaklık: <span id="lov">${P.logoOpacity ?? 100}</span>%</label><input type="range" min="40" max="100" step="5" value="${P.logoOpacity ?? 100}" data-lop style="width:100%">
+        <div class="muted small" style="margin-top:6px">Logo, Reels/TikTok arayüzünün kapattığı üst ve alt bölgelerin dışında tutulur.</div></div>
+      <div><label style="color:var(--tx);font-size:13px">Önizleme (${P.format})</label><div class="frameprev"><canvas id="logoPrev"></canvas></div><div class="row" style="margin-top:4px"><button class="sm ghost" data-act="prevScene">Sahne</button><button class="sm ghost" data-act="prevEnd">Kapanış</button></div></div>
+      </div>
+      <div class="warnbox small" style="margin-top:12px"><b>Logo dosyası için öneriler:</b> şeffaf arka planlı PNG (veya SVG), en az 1000 px genişlik, logonun etrafında boşluk olmadan kırpılmış. Videolar çoğunlukla koyu ve hareketli olduğundan logonun <b>beyaz / açık renkli versiyonu</b> en iyi okunur. Markanın kendi logo kurallarına (minimum boyut, koruma alanı) uyun.</div>
+    </div>
+    <div class="card"><h2 style="margin-top:0">Ses ve metinler</h2><div class="grid" style="grid-template-columns:1fr 2fr">
+      <div><label>Müzik (videonun altına eklenir, sonunda yumuşakça kısılır)</label>${P.music ? `<audio controls data-blob="${P.music}" style="width:100%"></audio>` : `<p class="muted small">yok</p>`}<div style="margin-top:6px">${fileBtn("music", "Müzik yükle", "audio/*")}</div></div>
+      <div><label>Kapanış metni (kapanış kartında logonun altında)</label>${inp("endText", P.endText, "ör. Kış koleksiyonu Instreet'te")}
+        <label>Yasal metin (her sahnenin en altında küçük yazı)</label>${area("legal", P.legal, "ör. Yapay zeka ile üretilmiştir. Ürünler renk, beden ve stok adedi olarak farklılık gösterebilir.")}</div></div></div>
     <div class="card row"><button data-act="dupProj">Projeyi kopyala</button><button class="danger" data-act="delProj">Projeyi sil</button></div>`,
 
   products: () => `
-    <h1>Ürünler</h1><p class="sub">Her ürünün net bir fotoğrafını yükleyin. Reklamda kullanılacak iddiaları yazın ve sadece doğrulanmış olanları işaretleyin; storyboard yalnızca doğrulanmış iddialara izin verir.</p>
-    <div class="row" style="margin-bottom:12px">${fileBtn("addProduct", "+ Ürün fotoğrafı ekle", "image/*", "", true)}</div>
+    <h1>Ürünler</h1><p class="sub">Reklamda kaç ürün olacağını yazın; o kadar kutucuk oluşur. Kutucuğa tıklayıp ürünün fotoğrafını yükleyin. Aynı ürünün farklı açılardan birden fazla fotoğrafını seçebilirsiniz; yapay zeka ürünü ne kadar çok açıdan görürse o kadar doğru üretir.</p>
+    <div class="card row"><label style="margin:0;color:var(--tx);font-size:14px">Kaç ürün olacak?</label><input type="number" id="pCount" min="1" max="12" value="${P.products.length || 1}" style="width:90px"><button data-act="setCount">Kutucukları oluştur</button>
+      <span class="muted small">${P.products.length ? `${P.products.filter(p => p.img).length}/${P.products.length} ürün yüklendi` : ""}</span></div>
     <div class="grid">${P.products.map((p, i) => `<div class="card">
-      ${img(p.cutout || p.img)}
+      <div class="row" style="margin-bottom:6px"><b>Ürün ${i + 1}</b>${p.img ? `<span class="tag ok">${(p.imgs || [p.img]).length} fotoğraf</span>` : `<span class="tag warn">bekliyor</span>`}</div>
+      <label style="display:block;margin:0;cursor:pointer" title="Fotoğraf yüklemek için tıklayın">
+        ${p.img ? `<img class="thumb" data-blob="${p.cutout || p.img}">` : `<div class="thumb" style="display:grid;place-items:center;border-style:dashed;text-align:center;color:var(--mut)"><div><div style="font-size:34px;color:var(--or)">+</div>Ürün fotoğrafı yüklemek için tıklayın<br><span class="small">birden fazla açı seçebilirsiniz</span></div></div>`}
+        <input type="file" hidden accept="image/*" multiple data-file="slotProduct" data-i="${i}"></label>
+      ${(p.imgs || []).length > 1 ? `<div class="row" style="margin-top:6px">${p.imgs.map((b, j) => `<span style="position:relative"><img data-blob="${b}" style="width:46px;height:46px;object-fit:cover;border-radius:6px;border:1.5px solid ${j === 0 ? "var(--or)" : "var(--line)"}"><button class="sm ghost" style="position:absolute;top:-6px;right:-6px;padding:0 5px" data-act="rmAngle" data-i="${i}" data-j="${j}">×</button></span>`).join("")}</div>` : ""}
       <label>Ürün adı</label>${inp(`products.${i}.name`, p.name, "ör. STAR HI siyah bot")}
       <label>Kısa tarif (İngilizce)</label>${area(`products.${i}.desc`, p.desc, "black leather high-top winter boot, white sole, dial lacing")}
       <label>İddialar</label>${(p.claims || []).map((c, j) => `<div class="row"><input type="text" style="flex:1" data-bind="products.${i}.claims.${j}.text" value="${esc(c.text)}"><label class="row small" style="margin:0"><input type="checkbox" data-check="products.${i}.claims.${j}.verified" ${c.verified ? "checked" : ""}> doğrulandı</label><button class="sm ghost" data-act="delClaim" data-i="${i}" data-j="${j}">×</button></div>`).join("")}
       <div class="row" style="margin-top:6px"><button class="sm" data-act="addClaim" data-i="${i}">+ iddia</button>
-      <button class="sm" data-act="cutout" data-i="${i}">Arka planı temizle</button>
-      ${fileBtn("replaceProduct", "Değiştir", "image/*", `data-i="${i}"`)}
-      <button class="sm danger" data-act="delItem" data-list="products" data-i="${i}">Sil</button></div></div>`).join("") || `<p class="muted">Henüz ürün yok.</p>`}</div>`,
+      ${p.img ? `<button class="sm" data-act="cutout" data-i="${i}">Arka planı temizle</button>` : ""}
+      <button class="sm danger" data-act="delItem" data-list="products" data-i="${i}">Sil</button></div></div>`).join("") || `<p class="muted">Ürün sayısını yazıp "Kutucukları oluştur"a basın.</p>`}</div>`,
 
   models: () => `
-    <h1>Mankenler</h1><p class="sub">Fenotip fotoğrafı yükleyin ya da tarif edin. "Karakter kartı üret" yüz ve beden tutarlılığı için ön/yan/arka görünümlü bir kart üretir; sahnelerde referans olarak bu kart kullanılır.</p>
+    <h1>Mankenler</h1><p class="sub">Fenotip fotoğrafı yükleyin ya da tarif edin. "Full body look üret" mankeni baştan ayağa, ayakkabılarıyla birlikte tek kişilik dikey bir fotoğraf olarak üretir; sahnelerde yüz ve beden referansı olarak bu görsel kullanılır.</p>
     <div class="row" style="margin-bottom:12px">${fileBtn("addModelPhoto", "+ Fotoğrafla manken", "image/*")}<button data-act="addModel">+ Tarifle manken</button></div>
     <div class="grid">${P.models.map((m, i) => `<div class="card">
-      ${img(m.sheet || m.photo)}
+      ${m.sheet || m.photo ? `<img class="thumb" style="aspect-ratio:9/16;object-fit:contain" data-blob="${m.sheet || m.photo}">` : `<div class="thumb" style="aspect-ratio:9/16;display:grid;place-items:center;color:var(--mut)">görsel yok</div>`}
       ${m.sheet && m.photo ? `<div class="row small muted" style="margin-top:4px"><img data-blob="${m.photo}" style="width:40px;height:40px;object-fit:cover;border-radius:6px"> kaynak fotoğraf</div>` : ""}
       <label>İsim</label>${inp(`models.${i}.name`, m.name, "ör. Kerem")}
       <label>Tarif (İngilizce)</label>${area(`models.${i}.desc`, m.desc, "Turkish man, late 20s, short dark hair, light stubble, athletic build")}
-      <div class="row" style="margin-top:6px"><button class="sm pri" data-act="sheet" data-i="${i}">Karakter kartı üret</button>
+      <div class="row" style="margin-top:6px"><button class="sm pri" data-act="sheet" data-i="${i}">${m.sheet ? "Yeniden üret" : "Full body look üret"}</button>
       ${fileBtn("modelPhoto", "Fotoğraf", "image/*", `data-i="${i}"`)}
       <button class="sm danger" data-act="delItem" data-list="models" data-i="${i}">Sil</button></div></div>`).join("") || `<p class="muted">Henüz manken yok.</p>`}</div>`,
 
@@ -415,7 +446,7 @@ const VIEWS = {
       <div><div class="row"><b>Sahne ${i + 1}</b><div class="grow"></div><button class="sm ghost" data-act="mvShot" data-i="${i}" data-d="-1">↑</button><button class="sm ghost" data-act="mvShot" data-i="${i}" data-d="1">↓</button><button class="sm danger" data-act="delItem" data-list="shots" data-i="${i}">Sil</button></div>
         <div class="grid" style="grid-template-columns:1fr 1fr 90px"><div><label>Ürün</label>${sel(`shots.${i}.productId`, s.productId, { "": "— seç —", ...Object.fromEntries(P.products.map(p => [p.id, p.name || "ürün"])) })}</div>
           <div><label>Kamera</label>${sel(`shots.${i}.move`, s.move, MOVES)}</div><div><label>Süre (sn)</label>${inp(`shots.${i}.dur`, s.dur, "", "number")}</div></div>
-        <label>Mankenler</label><div class="row">${P.models.map(m => `<label class="row small" style="margin:0"><input type="checkbox" data-model="${i}" value="${m.id}" ${(s.modelIds || []).includes(m.id) ? "checked" : ""}> ${esc(m.name || "manken")}</label>`).join("") || `<span class="muted small">manken yok</span>`}</div>
+        ${P.useModels ? `<label>Mankenler</label><div class="row">${P.models.map(m => `<label class="row small" style="margin:0"><input type="checkbox" data-model="${i}" value="${m.id}" ${(s.modelIds || []).includes(m.id) ? "checked" : ""}> ${esc(m.name || "manken")}</label>`).join("") || `<span class="muted small">Mankenler adımında manken ekleyin</span>`}</div>` : ""}
         <label>Aksiyon (İngilizce)</label>${inp(`shots.${i}.action`, s.action, "ör. boot stomps into the shallow stream, water splashes")}
         <label>Ekran iddiası (isteğe bağlı)</label>${sel(`shots.${i}.claim`, s.claim, { "": "— yok —", ...Object.fromEntries((byId(P.products, s.productId)?.claims || []).filter(c => c.verified).map(c => [c.text, c.text])) })}
       </div>
@@ -461,11 +492,12 @@ const VIEWS = {
 
 function locked() { return `<h1>Storyboard onayı gerekli</h1><p class="sub">Video üretimine geçmeden önce storyboard tamamlanmalı ve onaylanmalı. Böylece kredi harcamadan önce sahneler, ürünler, kamera hareketleri ve iddialar netleşir.</p>
   <div class="card row"><span class="tag warn">🔒 Kilitli</span><span class="muted">${P.shots.length ? `${P.shots.length} sahne hazır, onay bekliyor.` : "Henüz sahne yok."}</span><div class="grow"></div><button data-act="goBoard">Storyboard'a git</button></div>`; }
-function blockers() { const b = []; if (!P.shots.length) b.push("en az bir sahne ekleyin"); P.shots.forEach((s, i) => { if (!s.productId) b.push(`sahne ${i + 1} için ürün seçin`); if (!s.move) b.push(`sahne ${i + 1} için kamera hareketi seçin`); if (!(+s.dur > 0)) b.push(`sahne ${i + 1} için süre girin`); }); return b; }
+function blockers() { const b = []; if (!P.shots.length) b.push("en az bir sahne ekleyin"); P.shots.forEach((s, i) => { if (!s.productId) b.push(`sahne ${i + 1} için ürün seçin`); else if (!byId(P.products, s.productId)?.img) b.push(`sahne ${i + 1} ürününün fotoğrafı yüklenmemiş`); if (!s.move) b.push(`sahne ${i + 1} için kamera hareketi seçin`); if (!(+s.dur > 0)) b.push(`sahne ${i + 1} için süre girin`); }); return b; }
 function unapprove() { if (P.boardApproved) { P.boardApproved = false; toast("Storyboard değişti; video üretimi için yeniden onaylayın."); } }
 
 /* çerçeve önizlemesi */
 const afterRender = {
+  proj: () => drawLogoPrev(),
   edit: async () => {
     const fmt = window.editFmt; const [W, H] = FORMATS[fmt];
     for (const cv of document.querySelectorAll("[data-fprev]")) {
@@ -493,7 +525,7 @@ async function genTake(i, mode) {
   const take = { id: uid(), mode, status: "gönderiliyor", t: Date.now() }; s.takes ||= []; s.takes.unshift(take); save(); if (step === "prod") render();
   try {
     const prod = byId(P.products, s.productId);
-    const refImgs = [prod?.cutout || prod?.img, ...(s.modelIds || []).flatMap(mid => { const m = byId(P.models, mid); const o = outfitFor(mid); return [m?.sheet || m?.photo, o?.img]; })].filter(Boolean).slice(0, 6);
+    const refImgs = [prod?.cutout || prod?.img, prod?.imgs?.[1], ...(P.useModels ? s.modelIds || [] : []).flatMap(mid => { const m = byId(P.models, mid); const o = outfitFor(mid); return [m?.sheet || m?.photo, o?.img]; })].filter(Boolean).slice(0, 6);
     const urls = []; for (const b of refImgs) urls.push(await uploadBlob(b));
     const ref = s.ref && byId(P.refs, s.ref.refId); const rs = ref && byId(ref.shots || [], s.ref.shotId);
     const vrefs = rs?.clip ? [await uploadBlob(rs.clip)] : [];
@@ -513,7 +545,7 @@ async function genTake(i, mode) {
 /* başlangıç karesi */
 async function genFrame(i) {
   const s = P.shots[i]; const prod = byId(P.products, s.productId);
-  const imgs = [prod?.cutout || prod?.img, ...(s.modelIds || []).flatMap(mid => { const m = byId(P.models, mid); const o = outfitFor(mid); return [m?.sheet || m?.photo, o?.img]; })];
+  const imgs = [prod?.cutout || prod?.img, ...(P.useModels ? s.modelIds || [] : []).flatMap(mid => { const m = byId(P.models, mid); const o = outfitFor(mid); return [m?.sheet || m?.photo, o?.img]; })];
   const prompt = (s.promptEdited ? s.prompt : composePrompt(s)).replace(/Camera: [^.]*\./, "") + " This is the first frame of the shot, a single still photograph.";
   s.startFrame = await genImage(prompt, imgs, P.format, `Sahne ${i + 1} başlangıç karesi`); save();
 }
@@ -552,8 +584,8 @@ const ACTS = {
     const id = await submit("cutout", { image: await uploadBlob(p.img) }, `${p.name} arka plan`, 0.02); const j = await waitResult(id); p.cutout = await fetchToBlob(resultURL(j)); save(); render(); }),
   addModel: () => { P.models.push({ id: uid(), name: "", desc: "", photo: null, sheet: null }); save(); render(); },
   sheet: el => busy(el, async () => { const m = P.models[el.dataset.i];
-    const prompt = `Character reference sheet of ${m.desc || "the person in the reference photo"}: front view, three-quarter view, side profile and back view, full body plus a face close-up, neutral grey studio background, even soft light, plain neutral clothing, photoreal, consistent identity across all views. No text.`;
-    m.sheet = await genImage(prompt, [m.photo], "16:9", `${m.name || "manken"} karakter kartı`); save(); render(); }),
+    const prompt = `Full-body fashion look photograph of ${m.desc || "the person in the reference photo"}${m.photo ? ", same face and identity as the reference photo" : ""}: a single person standing, entire body visible from head to toe including feet and shoes, nothing cropped, relaxed natural pose facing the camera, simple neutral light-grey studio background, soft even light, sharp focus, photoreal, vertical framing. Plain neutral casual clothing. No text, no logos.`;
+    m.sheet = await genImage(prompt, [m.photo], "9:16", `${m.name || "manken"} full body look`); save(); render(); }),
   addOutfit: el => { P.outfits.push({ id: uid(), modelId: el.dataset.id, desc: "", img: null, productId: "" }); save(); render(); },
   delOutfit: el => { P.outfits = P.outfits.filter(o => o.modelId !== el.dataset.id); save(); render(); },
   outfitImg: el => busy(el, async () => { const m = byId(P.models, el.dataset.id); const o = outfitFor(m.id); const p = byId(P.products, o.productId);
@@ -563,6 +595,15 @@ const ACTS = {
   blurBox: async el => { const r = P.refs[el.dataset.i]; await pickBlur(r, r.shots[el.dataset.j]); save(); render(); },
   clip: el => busy(el, async () => { const r = P.refs[el.dataset.i]; await makeRefClip(r, r.shots[el.dataset.j]); render(); }),
   toBoard: el => { unapprove(); const r = P.refs[el.dataset.i]; P.shots.push(shotFromRef(r, r.shots[el.dataset.j])); save(); toast(`Storyboard'a eklendi (sahne ${P.shots.length})`); },
+  setCount: () => { const n = clamp(+$("#pCount").value || 1, 1, 12); const cur = P.products.length;
+    if (n > cur) for (let k = cur; k < n; k++) P.products.push({ id: uid(), name: "", desc: "", img: null, imgs: [], cutout: null, claims: [] });
+    else if (n < cur) { const extra = P.products.slice(n); if (extra.some(p => p.img) && !confirm(`Son ${cur - n} kutucuktaki yüklü ürünler silinecek. Devam edilsin mi?`)) return; unapprove(); P.products = P.products.slice(0, n); }
+    save(); render(); },
+  rmAngle: el => { const p = P.products[el.dataset.i]; p.imgs.splice(+el.dataset.j, 1); p.img = p.imgs[0] || null; p.cutout = null; save(); render(); },
+  clearBg: el => busy(el, async () => { await clearLogoBg(el.dataset.k); render(); }),
+  rmLogo: el => { P[el.dataset.k] = null; P[el.dataset.k + "Info"] = null; save(); render(); },
+  prevScene: () => { prevMode = "scene"; drawLogoPrev(); },
+  prevEnd: () => { prevMode = "end"; drawLogoPrev(); },
   approve: () => { if (blockers().length) return; const w = checkRules(); if (w.length && !confirm("Uyarılar var:\n\n" + w.join("\n") + "\n\nYine de onaylansın mı?")) return; P.boardApproved = true; P.approvedAt = Date.now(); save(); render(); },
   unapprove: () => { P.boardApproved = false; save(); render(); },
   goProd: () => { step = "prod"; localStorage.setItem("zm-step", step); render(); },
@@ -573,7 +614,7 @@ const ACTS = {
     if (P.shots.length && !confirm("Mevcut storyboard'un yerine yenisi oluşturulsun mu?")) return;
     const target = P.duration - (P.logo || P.endText ? 2 : 0); P.shots = []; let t = 0, k = 0;
     while (t < target - 0.4 && k < src.length) { const [r, s] = src[k++]; const sh = shotFromRef(r, s); sh.dur = +Math.min(sh.dur, target - t).toFixed(1);
-      if (P.products.length) sh.productId = P.products[P.shots.length % P.products.length].id; sh.modelIds = P.models.slice(0, 1).map(m => m.id); P.shots.push(sh); t += sh.dur; }
+      if (P.products.length) sh.productId = P.products[P.shots.length % P.products.length].id; sh.modelIds = P.useModels ? P.models.slice(0, 1).map(m => m.id) : []; P.shots.push(sh); t += sh.dur; }
     save(); render(); },
   mvShot: el => { unapprove(); const i = +el.dataset.i, j = i + +el.dataset.d; if (j < 0 || j >= P.shots.length) return; [P.shots[i], P.shots[j]] = [P.shots[j], P.shots[i]]; save(); render(); },
   resetPrompt: el => { unapprove(); const s = P.shots[el.dataset.i]; s.promptEdited = false; s.prompt = ""; save(); render(); },
@@ -589,9 +630,35 @@ const ACTS = {
   download: async el => { const a = document.createElement("a"); a.href = await blobURL(el.dataset.b); a.download = el.dataset.n; a.click(); },
 };
 
+async function logoInfo(id) {
+  const im = await loadImg(id); const c = document.createElement("canvas"); c.width = im.naturalWidth || 1000; c.height = im.naturalHeight || 500; const x = c.getContext("2d"); x.drawImage(im, 0, 0, c.width, c.height);
+  const d = x.getImageData(0, 0, c.width, c.height).data; let clear = 0, n = 0;
+  for (let yy = 0; yy < c.height; yy += Math.max(1, c.height >> 5)) for (const xx of [0, c.width - 1]) { n++; if (d[(yy * c.width + xx) * 4 + 3] < 20) clear++; }
+  for (let xx = 0; xx < c.width; xx += Math.max(1, c.width >> 5)) for (const yy of [0, c.height - 1]) { n++; if (d[(yy * c.width + xx) * 4 + 3] < 20) clear++; }
+  return { transparent: clear / n > 0.6, w: c.width, h: c.height };
+}
+async function clearLogoBg(k) {
+  const im = await loadImg(P[k]); const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext("2d"); x.drawImage(im, 0, 0);
+  const id = x.getImageData(0, 0, c.width, c.height), d = id.data; const br = d[0], bg = d[1], bb = d[2];
+  for (let i = 0; i < d.length; i += 4) { const dist = Math.abs(d[i] - br) + Math.abs(d[i + 1] - bg) + Math.abs(d[i + 2] - bb); if (dist < 40) d[i + 3] = 0; else if (dist < 90) d[i + 3] = Math.min(d[i + 3], Math.round((dist - 40) / 50 * 255)); }
+  x.putImageData(id, 0, 0);
+  let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0; for (let yy = 0; yy < c.height; yy++) for (let xx = 0; xx < c.width; xx++) if (d[(yy * c.width + xx) * 4 + 3] > 10) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+  const o = document.createElement("canvas"); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext("2d").drawImage(c, -x0, -y0);
+  P[k] = await putBlob(await new Promise(r => o.toBlob(r, "image/png"))); P[k + "Info"] = await logoInfo(P[k]); save();
+}
+let prevMode = "scene";
+async function drawLogoPrev() {
+  const cv = document.getElementById("logoPrev"); if (!cv) return; const [W, H] = FORMATS[P.format]; const sc = 300 / Math.max(W, H);
+  cv.width = Math.round(W * sc); cv.height = Math.round(H * sc); const x = cv.getContext("2d");
+  const g = x.createLinearGradient(0, 0, cv.width, cv.height); g.addColorStop(0, "#4a5a6a"); g.addColorStop(1, "#2a2f26"); x.fillStyle = g; x.fillRect(0, 0, cv.width, cv.height);
+  const ov = await loadImg(await putBlobTemp(await drawOverlay(W, H, prevMode === "end" ? { end: true } : { claim: "Örnek iddia" }))); x.drawImage(ov, 0, 0, cv.width, cv.height);
+}
+const tmpBlobs = new Map(); async function putBlobTemp(b) { const id = "tmp_" + uid(); urlCache.set(id, URL.createObjectURL(b)); return id; }
 const FILES = {
-  logo: async (f) => { P.logo = await putBlob(f); },
+  logo: async (f) => { P.logo = await putBlob(f); P.logoInfo = await logoInfo(P.logo); },
+  logo2: async (f) => { P.logo2 = await putBlob(f); P.logo2Info = await logoInfo(P.logo2); },
   music: async (f) => { P.music = await putBlob(f); },
+  slotProduct: async (f, el) => { const p = P.products[el.dataset.i]; p.imgs ||= p.img ? [p.img] : []; p.imgs.push(await putBlob(f)); p.img = p.imgs[0]; p.cutout = null; if (!p.name) p.name = f.name.replace(/\.\w+$/, "").replace(/[_-]+/g, " "); },
   addProduct: async (f) => { P.products.push({ id: uid(), name: f.name.replace(/\.\w+$/, ""), desc: "", img: await putBlob(f), cutout: null, claims: [] }); },
   replaceProduct: async (f, el) => { const p = P.products[el.dataset.i]; p.img = await putBlob(f); p.cutout = null; },
   addModelPhoto: async (f) => { P.models.push({ id: uid(), name: "", desc: "", photo: await putBlob(f), sheet: null }); },
@@ -610,8 +677,9 @@ document.addEventListener("change", async e => {
   const t = e.target;
   if (t.dataset.file) { for (const f of t.files) await FILES[t.dataset.file](f, t); save(); render(); return; }
   if (t.dataset.bind) { let v = t.type === "number" ? +t.value : t.value; if (/^shots\.\d+\.(productId|move|dur|action|claim)$/.test(t.dataset.bind)) unapprove(); setPath(P, t.dataset.bind, v); save();
-    if (/^(shots\.\d+\.(productId|move|claim|dur)|name|duration)$/.test(t.dataset.bind) || t.tagName === "SELECT") render(); return; }
+    if (/^(shots\.\d+\.(productId|move|claim|dur)|name|duration)$/.test(t.dataset.bind) || t.tagName === "SELECT") render(); else if (step === "proj") drawLogoPrev(); return; }
   if (t.dataset.check) { setPath(P, t.dataset.check, t.checked); save(); return; }
+  if (t.dataset.usemodels !== undefined) { const v = t.dataset.usemodels === "true"; if (P.useModels !== v) { P.useModels = v; unapprove(); } save(); render(); return; }
   if (t.dataset.mpick) { P[t.dataset.mpick + "Model"] = t.value; save(); render(); return; }
   if (t.dataset.model !== undefined) { unapprove(); const s = P.shots[t.dataset.model]; s.modelIds = [...document.querySelectorAll(`[data-model="${t.dataset.model}"]:checked`)].map(x => x.value); save(); render(); return; }
   if (t.dataset.set) { S[t.dataset.set] = t.value.trim().replace(/\/$/, ""); saveSettings(); checkConn(); return; }
@@ -620,6 +688,8 @@ document.addEventListener("change", async e => {
 });
 document.addEventListener("input", e => {
   const t = e.target;
+  if (t.dataset.lsize !== undefined) { P.logoSize = +t.value; $("#lsv").textContent = t.value; save(); drawLogoPrev(); return; }
+  if (t.dataset.lop !== undefined) { P.logoOpacity = +t.value; $("#lov").textContent = t.value; save(); drawLogoPrev(); return; }
   if (t.dataset.prompt !== undefined) { if (P.boardApproved) { unapprove(); renderTop(); } const s = P.shots[t.dataset.prompt]; s.prompt = t.value; s.promptEdited = true; save(); return; }
   if (t.dataset.trim !== undefined) { const s = P.shots[t.dataset.trim]; s.trimIn = +t.value; $(`#trimv${t.dataset.trim}`).textContent = s.trimIn.toFixed(2) + " sn"; save(); return; }
   if (t.dataset.fx !== undefined || t.dataset.fy !== undefined) { const i = +(t.dataset.fx ?? t.dataset.fy); shotFrameSet(i, t.dataset.fx !== undefined ? "ox" : "oy", +t.value);

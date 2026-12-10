@@ -62,3 +62,4 @@ select#projSel{max-width:260px}
 html,body{background:#000 !important}
 nav a b{color:var(--mut)}nav a:hover{color:var(--tx)}
 .pill,.tag{color:var(--mut)}
+nav a.off{opacity:.35;cursor:not-allowed}
