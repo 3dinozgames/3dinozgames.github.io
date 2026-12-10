@@ -385,7 +385,7 @@ const slotFilled = sl => !!(sl && (sl.imgs?.length || sl.productId || sl.desc?.t
 function hasSlots(o) { return !!o?.slots && SLOTS.some(([k]) => slotFilled(o.slots[k])); }
 function slotThumb(sl) { return sl.imgs?.[0] || byId(P.products, sl.productId)?.img || null; }
 function outfitText(o) { if (!hasSlots(o)) return ""; return SLOTS.filter(([k]) => slotFilled(o.slots[k])).map(([k, , en]) => { const sl = o.slots[k]; const p = byId(P.products, sl.productId);
-  return `${en}: ${p ? `the advertised product "${p.name || "product"}"` : ""}${sl.desc || sl.title ? `${p ? ", " : ""}${sl.desc || sl.title}` : ""}${sl.imgs?.length ? `${p || sl.desc || sl.title ? " " : ""}(the garment exactly as in its reference photo)` : ""}`; }).join("; "); }
+  return `${en}: ${p ? `the advertised product "${p.name || "product"}"` : ""}${sl.title || sl.desc ? `${p ? ", " : ""}${[sl.title, (sl.desc || "").slice(0, 220)].filter(Boolean).join(" — ")}` : ""}${sl.imgs?.length ? `${p || sl.desc || sl.title ? " " : ""}(the garment exactly as in its reference photo)` : ""}`; }).join("; "); }
 function outfitChanged(o) { o.img = null; const w = W(); if (w.shots.length) toast("Kıyafet değişti — storyboard'u yeniden planlayınca yeni kombin kullanılır.", 4000); }
 async function makeOutfit(m, o) {
   const refs = [m.sheet || m.photo]; const parts = [];
@@ -393,7 +393,7 @@ async function makeOutfit(m, o) {
     const add = (b, what) => { if (b && refs.length < 10) { refs.push(b); return `reference image ${refs.length}`; } return ""; };
     if (p) { const r = add(p.img); txt += `the advertised product "${p.name || "product"}"${r ? ` (${r}, keep its logo, colors and details exactly)` : ""}`; }
     for (const b of (sl.imgs || []).slice(0, 2)) { const r = add(b); if (r) txt += `${p ? " / " : ""}the garment in ${r}`; }
-    if (sl.desc || sl.title) txt += ` — ${sl.desc || sl.title}`;
+    if (sl.title || sl.desc) txt += ` — ${[sl.title, (sl.desc || "").slice(0, 220)].filter(Boolean).join(": ")}`;
     parts.push(txt); }
   wlog(`${m.name || "Manken"}: kombin giydiriliyor`);
   o.img = await genImage(`Full-body fashion catalog photo. Reference image 1 is the person: keep the same face, hair, body and skin tone. Dress this person in exactly these items, matching each reference's color, material, pattern and logos: ${parts.join("; ")}. Any clothing item not listed stays as in reference 1. Standing relaxed, entire body visible head to toe including shoes, seamless light grey studio background, soft even light, photoreal, vertical. No text, no watermark.`, refs.filter(Boolean), "9:16", `${m.name || "manken"} kombin`);
@@ -408,15 +408,17 @@ function dresser(m, mi) { const o = ensureOutfit(m);
     <div class="dout">${o.img ? `<img data-blob="${o.img}"><div class="small muted">Giydirilmiş hali</div>` : `<div class="small muted" style="padding:10px">${hasSlots(o) ? "Kıyafetleri seçtiniz. Önizleyebilir ya da doğrudan reklamı oluşturabilirsiniz." : "Kutucuklar boşsa manken kendi kıyafetiyle, reklamdaki ürünle görünür."}</div>`}
       ${hasSlots(o) ? `<button class="sm ${o.img ? "ghost" : ""}" data-act="dressNow" data-m="${m.id}" ${slotBusy ? "disabled" : ""}>${slotBusy === m.id ? "Giydiriliyor…" : o.img ? "↻ Yeniden giydir" : "Giydirip önizle"}<small style="display:block;font-weight:400;opacity:.8">~$0.03</small></button>` : ""}</div>
     ${cur ? slotEditor(m, o, cur) : ""}</div>`; }
-function slotEditor(m, o, k) { const sl = slotOf(o, k); const t = SLOTS.find(x => x[0] === k)[1]; const prods = P.products.filter(p => p.img);
-  return `<div class="sloted" data-sdrop="${m.id}:${k}"><div class="row"><b>${esc(m.name || "Manken")} · ${t}</b><div class="grow"></div>${slotFilled(sl) ? `<button class="sm danger" data-act="slotClear" data-m="${m.id}" data-k="${k}">Temizle</button>` : ""}<button class="sm" data-act="slotOpen" data-m="${m.id}" data-k="${k}">Tamam</button></div>
-    ${prods.length ? `<div class="small muted" style="margin-top:10px">Reklamdaki ürün mü?</div><div class="chips">${prods.map(p => `<button class="chip ${sl.productId === p.id ? "on" : ""}" data-act="slotProd" data-m="${m.id}" data-k="${k}" data-p="${p.id}"><img data-blob="${p.img}" class="chipimg">${esc(p.name || "Ürün")}</button>`).join("")}</div>` : ""}
-    <div class="small muted" style="margin-top:12px">Ya da kıyafetin fotoğrafı / linki:</div>
-    <div class="row" style="margin-top:6px">${(sl.imgs || []).map((b, j) => `<div class="sthumb"><img data-blob="${b}"><a data-act="slotRm" data-m="${m.id}" data-k="${k}" data-j="${j}">×</a></div>`).join("")}
-      <label class="btn sm">${sl.imgs?.length ? "+ Fotoğraf" : "Fotoğraf yükle"}<input type="file" hidden multiple accept="image/*" data-file="slotImg" data-m="${m.id}" data-k="${k}"></label></div>
-    <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="slotUrl" placeholder="Ürün sayfasının ya da görselin linkini yapıştırın"><button class="sm" data-act="slotUrl" data-m="${m.id}" data-k="${k}" ${slotBusy ? "disabled" : ""}>${slotBusy === "url" ? "Alınıyor…" : "Linkten al"}</button></div>
-    <div class="small muted" style="margin-top:4px">İpucu: Bazı mağazalar otomatik almaya izin vermez. O zaman sitedeki ürün görseline sağ tıklayıp "Resmi Kopyala" deyin ve burada Cmd+V yapın, ya da görseli bu kutuya sürükleyin.</div>
-    <label>Kısa tarif <span class="muted">(isteğe bağlı)</span></label><input type="text" data-bind="outfits.${P.outfits.indexOf(o)}.slots.${k}.desc" value="${esc(sl.desc || "")}" placeholder="ör. siyah deri ceket, dar kesim">
+function slotEditor(m, o, k) { const sl = slotOf(o, k); const t = SLOTS.find(x => x[0] === k)[1]; const prods = P.products.filter(p => p.img); const oi = P.outfits.indexOf(o); const hero = byId(P.products, sl.productId);
+  return `<div class="sloted" data-sdrop="${m.id}:${k}"><div class="row"><b style="font-size:17px">${esc(m.name || "Manken")} · ${t}</b><div class="grow"></div>${slotFilled(sl) ? `<button class="sm danger" data-act="slotClear" data-m="${m.id}" data-k="${k}">Temizle</button>` : ""}<button class="sm" data-act="slotOpen" data-m="${m.id}" data-k="${k}">Tamam</button></div>
+    ${hero ? `<div class="okline" style="margin-top:10px">Reklamdaki ürün giydirilecek: ${esc(hero.name || "ürün")} <button class="sm ghost" data-act="slotProd" data-m="${m.id}" data-k="${k}" data-p="${hero.id}">Kaldır</button></div>` : `
+    <div class="plink" style="margin-top:12px"><input type="text" id="slotUrl" placeholder="Ürün sayfasının linkini yapıştırın — fotoğraflar, ad ve açıklama gelsin"><button class="sm" data-act="slotUrl" data-m="${m.id}" data-k="${k}" ${slotBusy ? "disabled" : ""}>${slotBusy === "url" ? "Alınıyor…" : "Linkten doldur"}</button></div>
+    ${sl._blocked ? bmBox() : `<details class="bmdet"><summary>Link çalışmıyorsa (korumalı mağazalar)</summary>${bmBox()}</details>`}
+    <div class="pbody2 slotbody"><div><div class="pthumbs">${(sl.imgs || []).map((b, j) => `<div class="sthumb"><img data-blob="${b}"><a data-act="slotRm" data-m="${m.id}" data-k="${k}" data-j="${j}">×</a></div>`).join("")}
+        <label class="addph ${sl.imgs?.length ? "" : "big"}">${sl.imgs?.length ? "+" : `<b style="font-size:28px;color:var(--or)">+</b><br>Fotoğrafları seçin<br><span class="small muted">sürükleyin ya da Cmd+V</span>`}<input type="file" hidden multiple accept="image/*" data-file="slotImg" data-m="${m.id}" data-k="${k}"></label></div>
+        ${sl.imgs?.length ? `<div class="small muted">${sl.imgs.length} fotoğraf</div>` : ""}</div>
+      <div><label style="margin-top:0">Ürün adı</label><input type="text" data-bind="outfits.${oi}.slots.${k}.title" value="${esc(sl.title || "")}" placeholder="ör. Siyah deri ceket">
+        <label>Açıklama <span class="muted">(isteğe bağlı)</span></label><textarea data-bind="outfits.${oi}.slots.${k}.desc" style="min-height:80px" placeholder="Renk, malzeme, kesim… ör. dar kesim, gümüş fermuarlı">${esc(sl.desc || "")}</textarea></div></div>`}
+    ${prods.length && !hero ? `<div class="small muted" style="margin-top:12px">ya da reklamın ana ürünü bu parçaysa:</div><div class="chips">${prods.map(p => `<button class="chip" data-act="slotProd" data-m="${m.id}" data-k="${k}" data-p="${p.id}"><img data-blob="${p.img}" class="chipimg">${esc(p.name || "Ürün")}</button>`).join("")}</div>` : ""}
   </div>`; }
 async function slotAddBlob(mid, k, blobId, title) { const o = ensureOutfit(byId(P.models, mid)); const sl = slotOf(o, k); sl.imgs.push(blobId); if (title && !sl.title) sl.title = title; outfitChanged(o); save(); render(); }
 async function toJpeg(blob) { if (/jpeg|png/.test(blob.type)) return blob;
@@ -425,12 +427,12 @@ async function grab(url, referer) { const r = await fetch(S.proxy + "/grab", { m
   const ct = r.headers.get("content-type") || ""; if (ct.startsWith("image/")) return { blob: await toJpeg(await r.blob()) };
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Link açılamadı"); return j; }
 async function slotFromUrl(mid, k, url) {
-  url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; }
-  slotBusy = "url"; render();
-  try { let j = await grab(url); let title = "";
-    if (!j.blob) { title = isBlockedTitle(j.title) ? "" : (j.title || ""); if (!j.images?.length) throw new Error("Bu mağaza otomatik okumayı engelliyor."); j = await grab(j.images[0], url); if (!j.blob) throw new Error("Görsel indirilemedi."); }
-    await slotAddBlob(mid, k, await putBlob(j.blob), title); toast(title ? `Eklendi: ${title}` : "Görsel eklendi"); }
-  catch (e) { toast(e.message + " Görseli kopyalayıp burada Cmd+V yapabilirsiniz.", 8000); }
+  url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; } if (!S.token) return askKey();
+  slotBusy = "url"; render(); const o = ensureOutfit(byId(P.models, mid)); const sl = slotOf(o, k);
+  try { const r = await fetchFromLink(url); for (const bl of r.blobs) sl.imgs.push(await putBlob(await toJpeg(bl)));
+    if (r.title && !sl.title) sl.title = r.title; if (r.description && !sl.desc) sl.desc = r.description; sl.link = url; outfitChanged(o); save();
+    toast(r.blobs.length ? `${r.blobs.length} fotoğraf${r.title ? ", ad" : ""}${r.description ? " ve açıklama" : ""} eklendi` : "Ad/açıklama alındı ama fotoğraf indirilemedi — fotoğrafı kopyalayıp Cmd+V yapın.", 6000); }
+  catch (e) { sl._blocked = true; toast(e.message + " 'ZM'ye gönder' düğmesini kullanın ya da fotoğrafı kopyalayıp Cmd+V yapın.", 9000); }
   finally { slotBusy = null; render(); } }
 Object.assign(ACTS, {
   slotOpen: el => { const key = `${el.dataset.m}:${el.dataset.k}`; openSlot = openSlot === key ? null : key; render(); },
@@ -588,11 +590,19 @@ VIEWS.s_prod = () => { const w = W(); if (!P.products.length) { P.products.push(
     <div class="grid" style="margin-top:6px"><div><label>Marka <span class="muted">(boşsa yapay zekâ üründen okur)</span></label>${inp("brand", P.brand, "ör. Lumberjack")}</div><div><label>Proje adı</label>${inp("name", P.name)}</div></div>
     <div class="small muted" style="margin-top:10px">Videodaki rozet yazıları (ör. "Su geçirmez") tarif ve ürün açıklamasından otomatik çıkarılır; storyboard'da düzeltebilirsiniz.</div></div>
   <div id="wzCheck" class="small" style="margin:-4px 0 10px">${checkHTML()}</div>` + navBar("s_prod", prodDone()); };
+async function fetchFromLink(url) {
+  let j = await grab(url); if (j.blob) return { title: "", description: "", blobs: [j.blob], found: 1, failed: 0 };
+  if (isBlockedTitle(j.title)) throw Object.assign(new Error("Bu mağaza otomatik okumayı engelliyor."), { blocked: true });
+  const blobs = []; let failed = 0;
+  for (const u of (j.images || []).slice(0, 10)) { if (blobs.length >= 6) break; try { const g = await grab(u, url); if (g.blob && g.blob.size > 3000) blobs.push(g.blob); else failed++; } catch { failed++; } }
+  return { title: (j.title || "").replace(/\s*[|\-–]\s*[^|\-–]*$/, "").trim() || j.title || "", description: j.description || "", blobs, found: (j.images || []).length, failed };
+}
 async function prodFromLink(i, url) { url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; } if (!S.token) return askKey();
   prodBusy = i; render(); const p = P.products[i];
   try { let j = await grab(url); let added = 0;
     if (j.blob) { p.imgs ||= []; p.imgs.push(await putBlob(j.blob)); added = 1; }
     else { if (isBlockedTitle(j.title)) throw Object.assign(new Error("Bu mağaza otomatik okumayı engelliyor."), { blocked: true });
+      if (j.description && !p.desc) p.desc = j.description;
       if (j.title && !p.name) p.name = j.title.replace(/\s*[|\-–].*$/, "").trim() || j.title; p.link = url;
       let failed = 0; for (const u of (j.images || []).slice(0, 10)) { if (added >= 6) break; try { const g = await grab(u, url); if (g.blob && g.blob.size > 3000) { p.imgs ||= []; p.imgs.push(await putBlob(g.blob)); added++; } else failed++; } catch { failed++; } }
       p._grabInfo = { found: (j.images || []).length, failed };
@@ -617,15 +627,19 @@ document.addEventListener("drop", e => { const z = e.target.closest?.("[data-pdr
 
 /* ---------- korumalı siteler için: tarayıcı düğmesi (yer imi) ile üründen gönderme ---------- */
 window.name = "zmvideo";
-let BM_HREF = "#"; fetch("bm.js?v=1").then(r => r.text()).then(t => { BM_HREF = "javascript:" + encodeURIComponent(t.replace(/\n/g, "")); document.querySelectorAll("a.bmlink").forEach(a => a.href = BM_HREF); });
+let BM_HREF = "#"; fetch("bm.js?v=2").then(r => r.text()).then(t => { BM_HREF = "javascript:" + encodeURIComponent(t.replace(/\n/g, "")); document.querySelectorAll("a.bmlink").forEach(a => a.href = BM_HREF); });
 const isBlockedTitle = t => /captcha|kontrol ediliyor|just a moment|attention required|access denied|erişim engellendi|robot|security check|güvenlik kontrolü|cloudflare/i.test(t || "");
 const bmBox = () => `<div class="bmbox"><div><b>Bazı mağazalar (ör. Instreet) otomatik okumayı engeller.</b> Onlar için tarayıcı düğmesini bir kez kurun:</div>
   <ol><li>Bu turuncu düğmeyi tarayıcınızın yer imleri çubuğuna sürükleyin <span class="muted">(çubuk görünmüyorsa Cmd+Shift+B)</span>: <a class="bmlink" href="${BM_HREF}" onclick="event.preventDefault();toast('Bu düğmeye burada değil, yer imleri çubuğuna sürükleyip ürün sayfasında tıklayın.')">⭐ ZM'ye gönder</a></li>
   <li>Mağazada ürün sayfasını açın ve yer imlerindeki <b>ZM'ye gönder</b>'e tıklayın.</li><li>Ürünün adı ve fotoğrafları bu sekmeye gelir.</li></ol></div>`;
 async function importProduct(d) {
+  if (P && openSlot && step === "s_models") { const [mid, k] = openSlot.split(":"); const o = ensureOutfit(byId(P.models, mid)); const sl = slotOf(o, k); slotBusy = "url"; render(); let n = 0;
+    for (const it of d.items.slice(0, 10)) { if (n >= 6) break; try { let blob = null; if (typeof it.data === "string" && it.data.startsWith("data:image/")) blob = await (await fetch(it.data)).blob(); else if (it.url) blob = (await grab(it.url, d.page)).blob; if (blob && blob.size > 3000) { sl.imgs.push(await putBlob(await toJpeg(blob))); n++; } } catch { } }
+    if (d.title && !sl.title) sl.title = String(d.title).replace(/\s*[|\-–].*$/, "").trim() || d.title; if (d.description && !sl.desc) sl.desc = d.description; sl.link = d.page; sl._blocked = false; outfitChanged(o); slotBusy = null; save(); render(); window.focus();
+    toast(`Kıyafet eklendi: ${n} fotoğraf${d.description ? " ve açıklama" : ""}.`, 5000); return; }
   if (!P) { toast("Önce bir proje açın, sonra ZM'ye gönder'e tekrar basın.", 6000); return; }
   let i = Math.min(activeProd, P.products.length - 1); if (i < 0 || P.products[i].img) { P.products.push(newProd()); i = P.products.length - 1; }
-  const p = P.products[i]; if (d.title && !p.name) p.name = String(d.title).replace(/\s*[|\-–].*$/, "").trim() || d.title; p.link = d.page; p.imgs ||= [];
+  const p = P.products[i]; if (d.description && !p.desc) p.desc = d.description; if (d.title && !p.name) p.name = String(d.title).replace(/\s*[|\-–].*$/, "").trim() || d.title; p.link = d.page; p.imgs ||= [];
   step = "s_prod"; prodBusy = i; render(); let added = 0;
   for (const it of d.items.slice(0, 10)) { if (added >= 8) break;
     try { let blob = null; if (typeof it.data === "string" && it.data.startsWith("data:image/")) blob = await (await fetch(it.data)).blob(); else if (it.url) { const g = await grab(it.url, d.page); blob = g.blob; }
