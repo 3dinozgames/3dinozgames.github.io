@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "name": "DEMO · Lumberjack kış botu",
   "brand": "Lumberjack",
   "duration": 15,
@@ -12,19 +12,72 @@
   "product": {
     "name": "Lumberjack Flake Hi bot",
     "desc": "black soft-shell high-top hiking boot, black laces with yellow flecks, yellow LUMBERJACK maple-leaf badge on the tongue, grey midsole with yellow insert, black lug outsole",
-    "claims": [{ "text": "Su geçirmez", "verified": true }, { "text": "Soft shell kumaş", "verified": true }]
+    "claims": [
+      {
+        "text": "Su geçirmez",
+        "verified": true
+      },
+      {
+        "text": "Soft shell kumaş",
+        "verified": true
+      }
+    ]
   },
   "shots": [
-    { "move": "low", "dur": 3.5, "trimIn": 0.6, "takeLen": 5.04, "action": "the boot stands on a snow-covered log, snowflakes drift slowly past the camera", "claim": "" },
-    { "move": "orbit", "dur": 3, "trimIn": 0.8, "takeLen": 5.04, "action": "camera circles the boot, low golden sunlight glints on the yellow details", "claim": "Su geçirmez" },
-    { "move": "macro", "dur": 3, "trimIn": 0.4, "takeLen": 5.04, "action": "macro close-up gliding along the laces and the yellow LUMBERJACK badge", "claim": "Soft shell kumaş" },
-    { "move": "push", "dur": 3.5, "trimIn": 0.6, "takeLen": 5.04, "action": "the boot is pressed down into fresh snow, powder puffs up around the sole", "claim": "" }
+    {
+      "move": "low",
+      "dur": 3.5,
+      "trimIn": 0.6,
+      "takeLen": 5.04,
+      "action": "the boot stands on a snow-covered log, snowflakes drift slowly past the camera",
+      "claim": ""
+    },
+    {
+      "move": "orbit",
+      "dur": 3,
+      "trimIn": 0.8,
+      "takeLen": 5.04,
+      "action": "camera circles the boot, low golden sunlight glints on the yellow details",
+      "claim": "Su geçirmez"
+    },
+    {
+      "move": "macro",
+      "dur": 3,
+      "trimIn": 0.4,
+      "takeLen": 5.04,
+      "action": "macro close-up gliding along the laces and the yellow LUMBERJACK badge",
+      "claim": "Soft shell kumaş"
+    },
+    {
+      "move": "push",
+      "dur": 3.5,
+      "trimIn": 0.6,
+      "takeLen": 5.04,
+      "action": "the boot is pressed down into fresh snow, powder puffs up around the sole",
+      "claim": ""
+    }
   ],
   "costs": [
-    { "kind": "video", "label": "Sahne 1 final (Seedance 2.5, 1080p, 5 sn)", "usd": 0.5885 },
-    { "kind": "video", "label": "Sahne 2 final (Seedance 2.5, 1080p, 5 sn)", "usd": 0.5885 },
-    { "kind": "video", "label": "Sahne 3 final (Seedance 2.5, 1080p, 5 sn)", "usd": 0.5885 },
-    { "kind": "video", "label": "Sahne 4 final (Seedance 2.5, 1080p, 5 sn)", "usd": 0.5885 }
+    {
+      "kind": "video",
+      "label": "Sahne 1 final (Seedance 2.5, 1080p, 5 sn)",
+      "usd": 0.5885
+    },
+    {
+      "kind": "video",
+      "label": "Sahne 2 final (Seedance 2.5, 1080p, 5 sn)",
+      "usd": 0.5885
+    },
+    {
+      "kind": "video",
+      "label": "Sahne 3 final (Seedance 2.5, 1080p, 5 sn)",
+      "usd": 0.5885
+    },
+    {
+      "kind": "video",
+      "label": "Sahne 4 final (Seedance 2.5, 1080p, 5 sn)",
+      "usd": 0.5885
+    }
   ],
   "assets": {
     "boot": "demo/flakehi.jpg",
@@ -43,6 +96,6 @@
       "https://d2ol7oe51mr4n9.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/54e75003-a7ce-4d0b-8b0e-68bb3c62ce27.mp4",
       "https://d2ol7oe51mr4n9.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/9f7dcaf2-1d4b-4235-b59a-727c990dd060.mp4"
     ],
-    "final": null
+    "final": "https://d2ol7oe51mr4n9.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/c9287988-52b7-4b4c-89c8-7a8d8323408c.mp4"
   }
 }
