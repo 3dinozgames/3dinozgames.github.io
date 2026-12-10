@@ -149,3 +149,4 @@ textarea{min-height:70px}
 .prodlayout .pcard2 textarea{min-height:74px}
 .pthumb{position:relative;gap:6px;padding:8px}.pthumb img{height:100%;max-width:33%;object-fit:cover;border-radius:10px;flex:1 1 0;min-width:0}
 .pvbadge{position:absolute;right:10px;bottom:10px;background:var(--or);color:var(--ink);font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px}
+.pbody > .row:first-child{flex-wrap:wrap !important;row-gap:6px}.pbody .pname{white-space:normal;flex:1 1 100%;order:3}
