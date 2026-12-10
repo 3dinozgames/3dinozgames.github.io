@@ -113,3 +113,13 @@ nav{position:sticky;top:60px;align-self:start;height:calc(100vh - 60px);overflow
 @media(max-width:800px){nav{height:auto;top:60px;z-index:4}}
 
 .choice button.offm{opacity:.55;cursor:not-allowed}
+
+.hfbtn{width:100%;margin-top:8px;display:flex;flex-direction:column;align-items:center;gap:0;padding:10px 8px;font-size:14px}
+.hfbtn small{font-weight:400;font-size:12px;opacity:.85}
+.shot{grid-template-columns:200px 1fr 300px}
+.hfpanel{grid-column:1/-1;border:2px dashed var(--or);border-radius:12px;padding:16px 18px;background:#120a04}
+.hfpanel.over,.hfdrop:hover{background:#2a1406}
+.hfsteps{margin:10px 0 12px 20px;padding:0;line-height:1.8}
+.hfdrop{display:grid;place-items:center;height:110px;border:2px dashed var(--line);border-radius:10px;cursor:pointer;color:var(--tx);font-size:16px;margin:0}
+.hfprompt{white-space:pre-wrap;font-size:12px;background:#000;border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--mut)}
+.linkbtn{display:inline-block;border:1.5px solid var(--or);color:var(--or);border-radius:10px;padding:7px 12px;font-size:14px;text-decoration:none}

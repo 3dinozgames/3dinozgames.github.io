@@ -198,7 +198,7 @@ function composePrompt(sh) {
     sh.action ? `Action: ${sh.action}.` : "",
     P.setting ? `Setting: ${P.setting}.` : "",
     prod ? `Hero product: ${prod.name}${prod.desc ? " — " + prod.desc : ""}, exact shape, color and details as in the product reference image, clearly visible.` : "",
-    "Realistic physics and natural motion. No on-screen text, no logos, no watermarks, no captions.",
+    "Realistic physics and natural motion. Keep the product's own logo and printed text exactly as in the reference, sharp and legible. Do not add any other text, captions, watermarks or extra logos.",
   ];
   return parts.filter(Boolean).join(" ");
 }
@@ -520,7 +520,9 @@ const VIEWS = {
     <div class="shots">${P.shots.map((s, i) => { const ref = s.ref && byId(P.refs, s.ref.refId); const rs = ref && byId(ref.shots || [], s.ref.shotId);
       return `<div class="card shot">
       <div>${img(s.startFrame, "thumb")}<div class="small muted" style="margin-top:4px">başlangıç karesi</div>
-        <div class="row" style="margin-top:4px"><button class="sm pri" data-act="genFrame" data-i="${i}">Kare üret</button>${fileBtn("framePhoto", "Yükle", "image/*", `data-i="${i}"`)}</div>
+        <button class="hfbtn" data-act="hfOpen" data-i="${i}">🍌 Higgsfield'da üret<small>Nano Banana ile</small></button>
+        <div class="row" style="margin-top:6px"><button class="sm ghost" data-act="genFrame" data-i="${i}">Panelde üret</button>${fileBtn("framePhoto", "Yükle", "image/*", `data-i="${i}"`)}</div>
+        ${s.frameSource ? `<div class="small muted" style="margin-top:4px">kaynak: ${esc(s.frameSource)}</div>` : ""}
         ${rs ? `<img class="thumb wide" data-blob="${rs.thumb}" style="margin-top:8px"><div class="small muted">referans ${rs.clip ? `<span class="tag ok">klip</span>` : `<span class="tag">yalnız not</span>`}</div>` : ""}</div>
       <div><div class="row"><b>Sahne ${i + 1}</b><div class="grow"></div><button class="sm ghost" data-act="mvShot" data-i="${i}" data-d="-1">↑</button><button class="sm ghost" data-act="mvShot" data-i="${i}" data-d="1">↓</button><button class="sm danger" data-act="delItem" data-list="shots" data-i="${i}">Sil</button></div>
         <div class="grid" style="grid-template-columns:1fr 1fr 90px"><div><label>Ürün</label>${sel(`shots.${i}.productId`, s.productId, { "": "— seç —", ...Object.fromEntries(P.products.map(p => [p.id, p.name || "ürün"])) })}</div>
@@ -531,6 +533,7 @@ const VIEWS = {
       </div>
       <div><label>İstem ${s.promptEdited ? `<span class="tag warn">elle düzenlendi</span> <button class="sm ghost" data-act="resetPrompt" data-i="${i}">otomatiğe dön</button>` : `<span class="tag">otomatik</span>`}</label>
         <textarea data-prompt="${i}" style="min-height:220px;font-size:12px">${esc(s.promptEdited ? s.prompt : composePrompt(s))}</textarea></div>
+      ${hfWait === i ? hfPanel(i) : ""}
     </div>`; }).join("")}</div>`; },
 
   prod: () => !P.boardApproved ? locked() : `
@@ -623,12 +626,59 @@ async function genTake(i, mode) {
   save(); if (step === "prod") render();
 }
 
+/* ---------- Higgsfield web sitesinde Nano Banana ile kare üretme (yarı otomatik) ---------- */
+const HF_PAGES = { pro: ["Nano Banana Pro", "https://higgsfield.ai/image/nano-banana-pro"], nb: ["Nano Banana (en yeni)", "https://higgsfield.ai/image/nano_banana_2"] };
+let hfWait = null;
+function frameRefs(s) {
+  const prod = byId(P.products, s.productId); const out = [];
+  (prod?.imgs?.length ? prod.imgs : [prod?.img]).filter(Boolean).slice(0, 3).forEach((b, k) => out.push([b, `urun${k + 1}`]));
+  if (P.useModels) (s.modelIds || []).forEach(mid => { const m = byId(P.models, mid); const o = outfitFor(mid); const n = (m?.name || "manken").replace(/\s+/g, "_");
+    if (m?.sheet || m?.photo) out.push([m.sheet || m.photo, `manken_${n}`]); if (o?.img) out.push([o.img, `kombin_${n}`]); });
+  return out;
+}
+function framePrompt(s) {
+  return (s.promptEdited ? s.prompt : composePrompt(s)).replace(/Camera: [^.]*\./, "").replace(/Camera reference: [^.]*\./, "").replace(/Realistic physics and natural motion\. /, "")
+    + ` This is the opening frame of a ${ASPECT_EN[P.format].toLowerCase()} video ad: a single photorealistic still. Use the attached reference images: keep the product's shape, colors, materials, logo and all printed text exactly identical to the product photo${P.useModels && s.modelIds?.length ? ", and keep each person's face, body and outfit identical to their reference" : ""}.`;
+}
+async function downloadRefs(i) {
+  const s = P.shots[i]; const refs = frameRefs(s);
+  for (const [b, n] of refs) { const blob = await getBlob(b); const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+    const a = document.createElement("a"); a.href = await blobURL(b); a.download = `sahne${i + 1}_${n}.${ext}`; document.body.appendChild(a); a.click(); a.remove(); await sleep(350); }
+  return refs.length;
+}
+async function copyPrompt(i) { try { await navigator.clipboard.writeText(framePrompt(P.shots[i])); toast("İstem panoya kopyalandı"); return true; } catch { return false; } }
+function hfPanel(i) {
+  const s = P.shots[i]; const [nm, url] = HF_PAGES[P.hfModel || "pro"]; const n = frameRefs(s).length;
+  return `<div class="hfpanel" data-drop="${i}">
+    <div class="row"><b style="font-size:17px">🍌 Higgsfield'da Nano Banana ile kare üretin</b><div class="grow"></div><button class="sm ghost" data-act="hfClose">Kapat</button></div>
+    <ol class="hfsteps">
+      <li>Higgsfield sekmesinde model olarak <b>${nm}</b> seçili olsun. Oranı <b>${AR_IMG[P.format] || P.format}</b> yapın.</li>
+      <li>İndirilen <b>${n} referans görseli</b> (sahne${i + 1}_...) Higgsfield'a referans olarak ekleyin.</li>
+      <li>İstem kutusuna yapıştırın (<b>Cmd+V</b>) ve üretin.</li>
+      <li>Beğendiğiniz görseli indirip <b>bu kutuya sürükleyin</b>, ya da kopyalayıp burada <b>Cmd+V</b> yapın.</li>
+    </ol>
+    <label class="hfdrop">Görseli buraya bırakın veya tıklayıp seçin<input type="file" hidden accept="image/*" data-file="framePhotoHF" data-i="${i}"></label>
+    <div class="row" style="margin-top:10px"><button class="sm" data-act="hfCopy" data-i="${i}">İstemi tekrar kopyala</button><button class="sm ghost" data-act="hfRefs" data-i="${i}">Görselleri tekrar indir</button>
+      <a class="sm ghost linkbtn" href="${url}" target="_blank" rel="noopener">Higgsfield'ı tekrar aç</a>
+      <span class="muted small">Model:</span>${Object.entries(HF_PAGES).map(([k, [t]]) => `<button class="sm ${ (P.hfModel || "pro") === k ? "" : "ghost"}" data-act="hfModel" data-v="${k}">${t}</button>`).join("")}</div>
+    <details style="margin-top:10px"><summary>İstemi göster</summary><pre class="hfprompt">${esc(framePrompt(s))}</pre></details>
+  </div>`;
+}
+async function setFrameFromFile(i, file, source) {
+  if (!file || !file.type.startsWith("image/")) { toast("Lütfen bir görsel dosyası bırakın."); return; }
+  const s = P.shots[i]; s.startFrame = await putBlob(file); s.frameSource = source; if (hfWait === i) hfWait = null; save(); render(); toast(`Sahne ${i + 1} başlangıç karesi eklendi`);
+}
+document.addEventListener("dragover", e => { const z = e.target.closest?.("[data-drop]"); if (z) { e.preventDefault(); z.classList.add("over"); } });
+document.addEventListener("dragleave", e => { const z = e.target.closest?.("[data-drop]"); if (z) z.classList.remove("over"); });
+document.addEventListener("drop", e => { const z = e.target.closest?.("[data-drop]"); if (!z) return; e.preventDefault(); setFrameFromFile(+z.dataset.drop, e.dataTransfer.files[0], "Higgsfield · Nano Banana"); });
+document.addEventListener("paste", e => { if (hfWait === null || step !== "board") return; const it = [...(e.clipboardData?.items || [])].find(x => x.type.startsWith("image/")); if (!it) return; e.preventDefault(); setFrameFromFile(hfWait, it.getAsFile(), "Higgsfield · Nano Banana"); });
+
 /* başlangıç karesi */
 async function genFrame(i) {
   const s = P.shots[i]; const prod = byId(P.products, s.productId);
   const imgs = [prod?.cutout || prod?.img, ...(P.useModels ? s.modelIds || [] : []).flatMap(mid => { const m = byId(P.models, mid); const o = outfitFor(mid); return [m?.sheet || m?.photo, o?.img]; })];
   const prompt = (s.promptEdited ? s.prompt : composePrompt(s)).replace(/Camera: [^.]*\./, "") + " This is the first frame of the shot, a single still photograph.";
-  s.startFrame = await genImage(prompt, imgs, P.format, `Sahne ${i + 1} başlangıç karesi`); save();
+  s.startFrame = await genImage(prompt, imgs, P.format, `Sahne ${i + 1} başlangıç karesi`); s.frameSource = "panel · " + (MODELS.image[P.imageModel]?.name || ""); save();
 }
 
 /* logo bulanıklaştırma alanı seçimi */
@@ -695,6 +745,14 @@ const ACTS = {
   rmLogo: el => { P[el.dataset.k] = null; P[el.dataset.k + "Info"] = null; save(); render(); },
   prevScene: () => { prevMode = "scene"; render(); },
   prevEnd: () => { prevMode = "end"; render(); },
+  hfOpen: el => { const i = +el.dataset.i; const s = P.shots[i];
+    if (!s.productId || !byId(P.products, s.productId)?.img) { toast("Önce bu sahne için fotoğrafı yüklenmiş bir ürün seçin."); return; }
+    window.open(HF_PAGES[P.hfModel || "pro"][1], "_blank", "noopener");   // açılır pencere engeline takılmasın diye önce
+    copyPrompt(i); hfWait = i; render(); downloadRefs(i).then(n => toast(`${n} referans görsel indirildi`)); },
+  hfClose: () => { hfWait = null; render(); },
+  hfCopy: el => copyPrompt(+el.dataset.i),
+  hfRefs: el => downloadRefs(+el.dataset.i),
+  hfModel: el => { P.hfModel = el.dataset.v; save(); render(); },
   approve: () => { if (blockers().length) return; const w = checkRules(); if (w.length && !confirm("Uyarılar var:\n\n" + w.join("\n") + "\n\nYine de onaylansın mı?")) return; P.boardApproved = true; P.approvedAt = Date.now(); save(); render(); },
   unapprove: () => { P.boardApproved = false; save(); render(); },
   goProd: () => { step = "prod"; localStorage.setItem("zm-step", step); render(); },
@@ -766,7 +824,8 @@ const FILES = {
   modelPhoto: async (f, el) => { const m = P.models[el.dataset.i]; m.photo = await putBlob(f); m.sheet = null; },
   outfitPhoto: async (f, el) => { let o = outfitFor(el.dataset.id); if (!o) { o = { id: uid(), modelId: el.dataset.id, desc: "", productId: "" }; P.outfits.push(o); } o.img = await putBlob(f); },
   addRef: async (f) => { P.refs.push({ id: uid(), name: f.name, blob: await putBlob(f), shots: [] }); },
-  framePhoto: async (f, el) => { P.shots[el.dataset.i].startFrame = await putBlob(f); },
+  framePhoto: async (f, el) => { const s = P.shots[el.dataset.i]; s.startFrame = await putBlob(f); s.frameSource = "yüklendi"; },
+  framePhotoHF: async (f, el) => { const s = P.shots[el.dataset.i]; s.startFrame = await putBlob(f); s.frameSource = "Higgsfield · Nano Banana"; hfWait = null; },
 };
 
 /* ---------- olay bağlama ---------- */
