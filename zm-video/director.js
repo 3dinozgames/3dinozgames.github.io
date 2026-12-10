@@ -618,7 +618,7 @@ function prodCard(p, i) { const imgs = p.imgs?.length ? p.imgs : (p.img ? [p.img
     </div></div>`; }
 VIEWS.s_prod = () => { if (!P.products.length) { P.products.push(newProd()); save(); }
   return stepHead("Ürünler", "Ürünü fotoğraflarıyla ekleyin ya da ürün sayfasının linkini yapıştırın. Birden fazla ürün eklerseniz reklamın odağı olacakları ★ Ana ürün yapın; diğerleri yan ürün olarak görünür.")
-  + `<div class="prodgrid">` + P.products.map(prodCard).join("") + `</div><button class="ghost" data-act="wzAddProd" style="margin:0 0 12px">+ Başka ürün ekle</button>`
+  + `<div class="prodgrid">` + P.products.map(prodCard).join("") + `<button class="addprod" data-act="wzAddProd"><b>+</b>Başka ürün ekle</button></div>`
   + navBar("s_prod", prodsOK()); };
 async function fetchFromLink(url) {
   let j = await grab(url); if (j.blob) return { title: "", description: "", blobs: [j.blob], found: 1, failed: 0 };
