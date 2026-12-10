@@ -43,6 +43,8 @@ const DEFAULT_TEMPLATES = {
 const AR_IMG = { "9:16": "9:16", "1:1": "1:1", "4:5": "3:4", "16:9": "16:9", "3:4": "3:4", "4:3": "4:3" };
 const MODELS = {
   image: {
+    nano_banana_pro: { name: "Nano Banana Pro", note: "Google'ın görsel modeli; ürün ve yüz tutarlılığında çok güçlü", usd: 0.04, probe: "/nano-banana-pro/edit",
+      build: (prompt, urls, ar) => ({ path: urls.length ? "/nano-banana-pro/edit" : "/nano-banana-pro", body: { prompt, aspect_ratio: AR_IMG[ar] || "1:1", ...(urls.length ? { image_urls: urls.slice(0, 10) } : {}) } }) },
     grok_image_2: { name: "Grok Image 2", note: "10'a kadar referans görsel; ürün + manken + kombini birlikte tutar (önerilen)", usd: 0.03,
       build: (prompt, urls, ar) => ({ path: "/xai/grok-imagine-image-2.0", body: { prompt, aspect_ratio: AR_IMG[ar] || "auto", resolution: "2k", quality: "medium", ...(urls.length ? { image_urls: urls.slice(0, 10) } : {}) } }) },
     qwen_image_3: { name: "Qwen Image 3", note: "Düzenlemede çok sadık; en fazla 3 referans görsel", usd: 0.03,
@@ -58,6 +60,16 @@ const MODELS = {
   },
 };
 const AR_VID = { "9:16": "9:16", "1:1": "1:1", "4:5": "3:4", "16:9": "16:9" };
+/* bazı modeller hesapta kapalı olabilir: boş istekle kontrol edilir (üretim başlatmaz) */
+const modelState = {};
+async function probeModels() {
+  for (const [id, m] of Object.entries(MODELS.image)) {
+    if (!m.probe || modelState[id]) continue; modelState[id] = "checking";
+    try { const r = await fetch(S.proxy + "/api" + m.probe, { method: "POST", headers: { "x-app-token": S.token, "content-type": "application/json" }, body: '{"prompt":0}' }); const t = await r.text();
+      modelState[id] = /model_disabled|model_not_found|model_blocked/.test(t) ? "off" : "on"; } catch { modelState[id] = null; }
+  }
+  if (step === "proj") render();
+}
 /* sahne videosu isteğini seçili modele göre kurar */
 function buildVideo(m, { prompt, startUrl, refUrls, videoUrls, dur, mode }) {
   if (m.kling) {
@@ -158,8 +170,12 @@ async function waitResult(id, onTick) {
 async function fetchToBlob(url) { const r = await fetch(url); if (!r.ok) throw new Error("İndirme " + r.status); return putBlob(await r.blob()); }
 async function genImage(prompt, imageBlobIds, aspect, label) {
   const urls = []; for (const b of imageBlobIds.filter(Boolean)) urls.push(await uploadBlob(b));
-  const m = MODELS.image[P.imageModel] || MODELS.image.grok_image_2;
-  const id = await submit("image", m.build(prompt, urls, aspect), label, m.usd);
+  let m = MODELS.image[P.imageModel] || MODELS.image.grok_image_2;
+  if (modelState[P.imageModel] === "off") { toast(`${m.name} şu an kapalı; bu görsel Grok Image 2 ile üretiliyor.`); m = MODELS.image.grok_image_2; }
+  let id;
+  try { id = await submit("image", m.build(prompt, urls, aspect), label, m.usd); }
+  catch (e) { if (!/model_disabled|model_not_found|model_blocked/.test(e.message) || m === MODELS.image.grok_image_2) throw e;
+    modelState[P.imageModel] = "off"; toast(`${m.name} şu an kapalı; Grok Image 2 ile üretiliyor.`); m = MODELS.image.grok_image_2; id = await submit("image", m.build(prompt, urls, aspect), label, m.usd); }
   const j = await waitResult(id); const u = resultURL(j); if (!u) throw new Error("Sonuç görseli yok");
   return fetchToBlob(u);
 }
@@ -403,7 +419,8 @@ const VIEWS = {
       <div class="choice">${[[false, "Hayır, sadece ürün", "Masa üstü, doğa, stüdyo çekimi"], [true, "Evet, manken olacak", "Mankenler ve Kombinler adımları açılır"]].map(([v, t, d]) => `<button data-act="useModels" data-v="${v}" class="${P.useModels === v ? "on" : ""}"><b>${t}</b><small>${d}</small></button>`).join("")}</div></div>
     <div class="card"><h2 class="ct"><span class="no">3</span>Yapay zeka modelleri</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
       ${["image", "video"].map(k => `<div><label>${k === "image" ? "Görseller için" : "Videolar için"}</label><div class="choice col">
-        ${Object.entries(MODELS[k]).map(([id, m]) => `<button data-act="mpick" data-k="${k}" data-v="${id}" class="${P[k + "Model"] === id ? "on" : ""}"><b>${m.name}</b><small>${m.note} · ${k === "video" ? `~$${(m.final * 5).toFixed(2)} / 5 sn` : `~$${m.usd.toFixed(2)} / görsel`}</small></button>`).join("")}</div></div>`).join("")}
+        ${Object.entries(MODELS[k]).map(([id, m]) => modelState[id] === "off" ? `<button disabled class="offm"><b>${m.name} <span class="tag bad">şu an kapalı</span></b><small>Higgsfield API bu modeli hesabınızda şu an çalıştırmıyor. Açılınca burada otomatik seçilebilir olur.</small></button>`
+          : `<button data-act="mpick" data-k="${k}" data-v="${id}" class="${P[k + "Model"] === id ? "on" : ""}"><b>${m.name}${modelState[id] === "checking" ? ` <span class="tag">kontrol ediliyor</span>` : ""}</b><small>${m.note} · ${k === "video" ? `~$${(m.final * 5).toFixed(2)} / 5 sn` : `~$${m.usd.toFixed(2)} / görsel`}</small></button>`).join("")}</div></div>`).join("")}
     </div></div>
     <div class="card"><h2 class="ct"><span class="no">4</span>Marka logosu</h2>
       <div class="logogrid"><div>
@@ -557,7 +574,7 @@ function unapprove() { if (P.boardApproved) { P.boardApproved = false; toast("St
 
 /* çerçeve önizlemesi */
 const afterRender = {
-  proj: () => drawLogoPrev(),
+  proj: () => { drawLogoPrev(); if (S.token && Object.values(MODELS.image).some((m, i) => m.probe && !modelState[Object.keys(MODELS.image)[i]])) probeModels(); },
   edit: async () => {
     const fmt = window.editFmt; const [W, H] = FORMATS[fmt];
     for (const cv of document.querySelectorAll("[data-fprev]")) {

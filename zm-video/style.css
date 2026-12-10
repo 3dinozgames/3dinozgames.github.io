@@ -111,3 +111,5 @@ details summary{cursor:pointer;color:var(--or);font-weight:600}
 .layout{min-height:calc(100vh - 60px)}
 nav{position:sticky;top:60px;align-self:start;height:calc(100vh - 60px);overflow-y:auto}
 @media(max-width:800px){nav{height:auto;top:60px;z-index:4}}
+
+.choice button.offm{opacity:.55;cursor:not-allowed}
