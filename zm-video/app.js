@@ -43,7 +43,7 @@ const DEFAULT_TEMPLATES = {
 const AR_IMG = { "9:16": "9:16", "1:1": "1:1", "4:5": "3:4", "16:9": "16:9", "3:4": "3:4", "4:3": "4:3" };
 const MODELS = {
   image: {
-    auto: { name: "Otomatik (önerilen)", note: "Sadece ürün varsa Qwen Image 3 (logo yazısı en net), manken/kombin de varsa Grok Image 2 (10 referans) kullanılır", usd: 0.03,
+    auto: { name: "Otomatik (önerilen)", note: "Her görsel için en uygun modeli kendisi seçer", usd: 0.03,
       build: (prompt, urls, ar) => (urls.length && urls.length <= 3 ? MODELS.image.qwen_image_3 : MODELS.image.grok_image_2).build(prompt, urls, ar) },
     nano_banana_pro: { name: "Nano Banana Pro", note: "Google'ın görsel modeli; ürün ve yüz tutarlılığında çok güçlü", usd: 0.04, probe: "/nano-banana-pro/edit",
       build: (prompt, urls, ar) => ({ path: urls.length ? "/nano-banana-pro/edit" : "/nano-banana-pro", body: { prompt, aspect_ratio: AR_IMG[ar] || "1:1", ...(urls.length ? { image_urls: urls.slice(0, 10) } : {}) } }) },
@@ -419,11 +419,12 @@ const VIEWS = {
     </div>
     <div class="card"><h2 class="ct"><span class="no">2</span>Videoda manken olacak mı?</h2>
       <div class="choice">${[[false, "Hayır, sadece ürün", "Masa üstü, doğa, stüdyo çekimi"], [true, "Evet, manken olacak", "Mankenler ve Kombinler adımları açılır"]].map(([v, t, d]) => `<button data-act="useModels" data-v="${v}" class="${P.useModels === v ? "on" : ""}"><b>${t}</b><small>${d}</small></button>`).join("")}</div></div>
-    <div class="card"><h2 class="ct"><span class="no">3</span>Yapay zeka modelleri</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+    <div class="card"><details class="adv" ${P.showAdv ? "open" : ""}><summary><span class="ct" style="display:inline-flex"><span class="no">3</span>Yapay zeka modelleri</span>
+        <span class="muted" style="font-weight:400;font-size:15px"> — otomatik ayarlı: görseller <b style="color:var(--tx)">${esc(MODELS.image[P.imageModel]?.name.replace(" (önerilen)", "") || "")}</b>, videolar <b style="color:var(--tx)">${esc(MODELS.video[P.videoModel]?.name || "")}</b>. Değiştirmeniz gerekmez.</span></summary>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:10px">
       ${["image", "video"].map(k => `<div><label>${k === "image" ? "Görseller için" : "Videolar için"}</label><div class="choice col">
-        ${Object.entries(MODELS[k]).map(([id, m]) => modelState[id] === "off" ? `<button disabled class="offm"><b>${m.name} <span class="tag bad">şu an kapalı</span></b><small>Higgsfield API bu modeli hesabınızda şu an çalıştırmıyor. Açılınca burada otomatik seçilebilir olur.</small></button>`
-          : `<button data-act="mpick" data-k="${k}" data-v="${id}" class="${P[k + "Model"] === id ? "on" : ""}"><b>${m.name}${modelState[id] === "checking" ? ` <span class="tag">kontrol ediliyor</span>` : ""}</b><small>${m.note} · ${k === "video" ? `~$${(m.final * 5).toFixed(2)} / 5 sn` : `~$${m.usd.toFixed(2)} / görsel`}</small></button>`).join("")}</div></div>`).join("")}
-    </div></div>
+        ${Object.entries(MODELS[k]).filter(([id]) => modelState[id] !== "off").map(([id, m]) => `<button data-act="mpick" data-k="${k}" data-v="${id}" class="${P[k + "Model"] === id ? "on" : ""}"><b>${m.name}${modelState[id] === "checking" ? ` <span class="tag">kontrol ediliyor</span>` : ""}</b><small>${m.note} · ${k === "video" ? `~$${(m.final * 5).toFixed(2)} / 5 sn` : `~$${m.usd.toFixed(2)} / görsel`}</small></button>`).join("")}</div></div>`).join("")}
+    </div></details></div>
     <div class="card"><h2 class="ct"><span class="no">4</span>Marka logosu</h2>
       <div class="logogrid"><div>
         <label>Logoyu yükleyin</label>
@@ -740,7 +741,7 @@ const ACTS = {
   lset: el => { P[el.dataset.k] = isNaN(+el.dataset.v) ? el.dataset.v : +el.dataset.v; save();
     document.querySelectorAll(`[data-act=lset][data-k=${el.dataset.k}]`).forEach(b => b.classList.toggle("on", b === el)); paintPrev(); },
   useModels: el => { const v = el.dataset.v === "true"; if (P.useModels !== v) { P.useModels = v; unapprove(); } save(); render(); },
-  mpick: el => { P[el.dataset.k + "Model"] = el.dataset.v; save(); render(); },
+  mpick: el => { P[el.dataset.k + "Model"] = el.dataset.v; P.showAdv = true; save(); render(); },
   clearBg: el => busy(el, async () => { await clearLogoBg(el.dataset.k); render(); }),
   rmLogo: el => { P[el.dataset.k] = null; P[el.dataset.k + "Info"] = null; save(); render(); },
   prevScene: () => { prevMode = "scene"; render(); },
