@@ -428,7 +428,7 @@ async function slotFromUrl(mid, k, url) {
   url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; }
   slotBusy = "url"; render();
   try { let j = await grab(url); let title = "";
-    if (!j.blob) { title = j.title || ""; if (!j.images?.length) throw new Error("Bu sayfadan ürün görseli alınamadı (site engelliyor olabilir)."); j = await grab(j.images[0], url); if (!j.blob) throw new Error("Görsel indirilemedi."); }
+    if (!j.blob) { title = isBlockedTitle(j.title) ? "" : (j.title || ""); if (!j.images?.length) throw new Error("Bu mağaza otomatik okumayı engelliyor."); j = await grab(j.images[0], url); if (!j.blob) throw new Error("Görsel indirilemedi."); }
     await slotAddBlob(mid, k, await putBlob(j.blob), title); toast(title ? `Eklendi: ${title}` : "Görsel eklendi"); }
   catch (e) { toast(e.message + " Görseli kopyalayıp burada Cmd+V yapabilirsiniz.", 8000); }
   finally { slotBusy = null; render(); } }
@@ -570,6 +570,7 @@ function prodCard(p, i) { const imgs = p.imgs?.length ? p.imgs : (p.img ? [p.img
   return `<div class="card pcard2" data-pdrop="${i}" data-pfocus="${i}">
     <div class="row" style="flex-wrap:nowrap"><div class="qt" style="margin:0"><span class="qn">${i + 1}</span>${esc(p.name || "Ürün " + (i + 1))}</div><div class="grow"></div>${P.products.length > 1 ? `<button class="sm danger" data-act="wzDelProd" data-i="${i}">Ürünü kaldır</button>` : ""}</div>
     <div class="plink"><input type="text" id="plink${i}" placeholder="Ürün sayfasının linkini yapıştırın — fotoğraflar ve ad otomatik gelsin"><button class="sm" data-act="prodLink" data-i="${i}" ${prodBusy !== null ? "disabled" : ""}>${prodBusy === i ? "Alınıyor…" : "Linkten doldur"}</button></div>
+    ${p._blocked ? bmBox() : `<details class="bmdet"><summary>Link çalışmıyorsa (korumalı mağazalar)</summary>${bmBox()}</details>`}
     <div class="pbody2">
       <div class="pgal">${imgs.length ? `<div class="pmain"><img data-blob="${imgs[0]}"></div>` : ""}
         <div class="pthumbs">${imgs.map((b, j) => `<div class="sthumb ${j === 0 ? "main" : ""}"><img data-blob="${b}" data-act="prodMain" data-i="${i}" data-j="${j}" title="Ana fotoğraf yap"><a data-act="rmAngle" data-i="${i}" data-j="${j}">×</a></div>`).join("")}
@@ -591,13 +592,14 @@ async function prodFromLink(i, url) { url = (url || "").trim(); if (!/^https?:\/
   prodBusy = i; render(); const p = P.products[i];
   try { let j = await grab(url); let added = 0;
     if (j.blob) { p.imgs ||= []; p.imgs.push(await putBlob(j.blob)); added = 1; }
-    else { if (j.title && !p.name) p.name = j.title.replace(/\s*[|\-–].*$/, "").trim() || j.title; p.link = url;
+    else { if (isBlockedTitle(j.title)) throw Object.assign(new Error("Bu mağaza otomatik okumayı engelliyor."), { blocked: true });
+      if (j.title && !p.name) p.name = j.title.replace(/\s*[|\-–].*$/, "").trim() || j.title; p.link = url;
       let failed = 0; for (const u of (j.images || []).slice(0, 10)) { if (added >= 6) break; try { const g = await grab(u, url); if (g.blob && g.blob.size > 3000) { p.imgs ||= []; p.imgs.push(await putBlob(g.blob)); added++; } else failed++; } catch { failed++; } }
       p._grabInfo = { found: (j.images || []).length, failed };
-      if (!added && !j.title) throw new Error("Bu sayfadan ürün bilgisi alınamadı (site engelliyor olabilir)."); }
+      if (!added && !j.title) throw new Error("Bu sayfadan ürün bilgisi alınamadı."); if (!added) p._blocked = true; }
     p.img = p.imgs?.[0] || null; p.cutout = null; save();
     toast(added ? `${added} fotoğraf${j.title ? " ve ürün adı" : ""} eklendi` : (p._grabInfo?.found ? `Ürün adı alındı; sayfada ${p._grabInfo.found} görsel bulundu ama site indirilmesine izin vermedi.` : "Ürün adı alındı ama sayfada ürün fotoğrafı bulunamadı (site fotoğrafları sonradan yüklüyor olabilir).") + " Fotoğrafa sağ tıklayıp 'Resmi Kopyala' deyin ve burada Cmd+V yapın.", 6000); }
-  catch (e) { toast(e.message + " Fotoğrafları kendiniz yükleyebilir ya da kopyalayıp Cmd+V yapabilirsiniz.", 8000); }
+  catch (e) { p._blocked = true; toast(e.message + " Aşağıdaki 'ZM'ye gönder' düğmesini kullanın ya da fotoğrafı kopyalayıp Cmd+V yapın.", 9000); }
   finally { prodBusy = null; render(); } }
 Object.assign(ACTS, {
   prodLink: el => prodFromLink(+el.dataset.i, $(`#plink${el.dataset.i}`)?.value),
@@ -612,3 +614,34 @@ document.addEventListener("paste", e => { if (step !== "s_prod" || !P) return; c
   if (/^https?:\/\//.test(txt) && !(t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && !/^plink/.test(t.id)))) { e.preventDefault(); const i = /^plink/.test(t.id) ? +t.id.slice(5) : Math.min(activeProd, P.products.length - 1); prodFromLink(i, txt); } });
 document.addEventListener("drop", e => { const z = e.target.closest?.("[data-pdrop]"); if (!z || step !== "s_prod") return; if ([...e.dataTransfer.files].some(f => f.type.startsWith("image/"))) return;
   const u = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain") || "").split("\n")[0].trim(); if (/^https?:\/\//.test(u)) { e.preventDefault(); e.stopImmediatePropagation(); prodFromLink(+z.dataset.pdrop, u); } }, true);
+
+/* ---------- korumalı siteler için: tarayıcı düğmesi (yer imi) ile üründen gönderme ---------- */
+window.name = "zmvideo";
+let BM_HREF = "#"; fetch("bm.js?v=1").then(r => r.text()).then(t => { BM_HREF = "javascript:" + encodeURIComponent(t.replace(/\n/g, "")); document.querySelectorAll("a.bmlink").forEach(a => a.href = BM_HREF); });
+const isBlockedTitle = t => /captcha|kontrol ediliyor|just a moment|attention required|access denied|erişim engellendi|robot|security check|güvenlik kontrolü|cloudflare/i.test(t || "");
+const bmBox = () => `<div class="bmbox"><div><b>Bazı mağazalar (ör. Instreet) otomatik okumayı engeller.</b> Onlar için tarayıcı düğmesini bir kez kurun:</div>
+  <ol><li>Bu turuncu düğmeyi tarayıcınızın yer imleri çubuğuna sürükleyin <span class="muted">(çubuk görünmüyorsa Cmd+Shift+B)</span>: <a class="bmlink" href="${BM_HREF}" onclick="event.preventDefault();toast('Bu düğmeye burada değil, yer imleri çubuğuna sürükleyip ürün sayfasında tıklayın.')">⭐ ZM'ye gönder</a></li>
+  <li>Mağazada ürün sayfasını açın ve yer imlerindeki <b>ZM'ye gönder</b>'e tıklayın.</li><li>Ürünün adı ve fotoğrafları bu sekmeye gelir.</li></ol></div>`;
+async function importProduct(d) {
+  if (!P) { toast("Önce bir proje açın, sonra ZM'ye gönder'e tekrar basın.", 6000); return; }
+  let i = Math.min(activeProd, P.products.length - 1); if (i < 0 || P.products[i].img) { P.products.push(newProd()); i = P.products.length - 1; }
+  const p = P.products[i]; if (d.title && !p.name) p.name = String(d.title).replace(/\s*[|\-–].*$/, "").trim() || d.title; p.link = d.page; p.imgs ||= [];
+  step = "s_prod"; prodBusy = i; render(); let added = 0;
+  for (const it of d.items.slice(0, 10)) { if (added >= 8) break;
+    try { let blob = null; if (typeof it.data === "string" && it.data.startsWith("data:image/")) blob = await (await fetch(it.data)).blob(); else if (it.url) { const g = await grab(it.url, d.page); blob = g.blob; }
+      if (blob && blob.size > 3000) { p.imgs.push(await putBlob(await toJpeg(blob))); added++; } } catch { } }
+  p.img = p.imgs[0] || null; p.cutout = null; prodBusy = null; activeProd = i; save(); render(); window.focus();
+  toast(added ? `${esc(p.name || "Ürün")}: ${added} fotoğraf eklendi. Fazlaları × ile silebilirsiniz.` : "Ürün adı geldi ama fotoğraflar indirilemedi; fotoğrafa sağ tıklayıp Kopyala → burada Cmd+V yapın.", 7000); }
+/* yer iminden gelen veri: panel zaten başka bir sekmede açıksa oraya aktar, bu sekmeyi kapat */
+const TAB_ID = uid(); const zbc = "BroadcastChannel" in window ? new BroadcastChannel("zm-video") : null;
+if (zbc) zbc.onmessage = ev => { const m = ev.data || {};
+  if (m.type === "relay" && m.from !== TAB_ID) zbc.postMessage({ type: "relay-ack", to: m.from, from: TAB_ID, nonce: m.nonce });
+  if (m.type === "relay-go" && m.to === TAB_ID) { importProduct(m.msg); toast("Ürün mağazadan geldi.", 3000); } };
+addEventListener("message", async e => { const d = e.data; if (!d || d.type !== "zm-product" || !Array.isArray(d.items)) return;
+  try { e.source?.postMessage({ type: "zm-ack" }, "*"); } catch { }
+  const key = d.page + d.items.length; if (window._zmLast === key) return; window._zmLast = key;
+  if (zbc && performance.now() < 15000) { const nonce = uid(); let target = null;
+    const on = ev => { const m = ev.data || {}; if (m.type === "relay-ack" && m.to === TAB_ID && m.nonce === nonce && !target) target = m.from; };
+    zbc.addEventListener("message", on); zbc.postMessage({ type: "relay", from: TAB_ID, nonce }); await sleep(800); zbc.removeEventListener("message", on);
+    if (target) { zbc.postMessage({ type: "relay-go", to: target, msg: d }); document.body.innerHTML = `<div style="display:grid;place-items:center;height:100vh;font:18px sans-serif;color:#fff;background:#000;text-align:center">Ürün, açık olan ZM Video sekmesine gönderildi.<br><span style="color:#9aa3c7;font-size:14px">Bu sekmeyi kapatabilirsiniz.</span></div>`; setTimeout(() => window.close(), 600); return; } }
+  importProduct(d); });
