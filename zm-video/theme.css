@@ -308,3 +308,15 @@ button.mainon{background:var(--or);color:#0B0B0B;border-color:var(--or)}
 .addprod{border:1.5px dashed var(--line)!important;background:transparent!important;border-radius:16px;min-height:120px;height:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--mut)!important;text-transform:none}
 .addprod b{font-size:28px;color:var(--or)}.addprod:hover{border-color:var(--or)!important;color:#fff!important}
 #sec-s_prod .gobar,.prodgrid+.gobar{margin-top:12px}
+/* çöp adam: daha yavaş, kalem ucuyla senkron çizgi */
+.dl-fig{stroke-dasharray:218 218;stroke-dashoffset:218;animation:dldraw2 7s linear infinite}
+@keyframes dldraw2{0%{stroke-dashoffset:218;opacity:1}82%{stroke-dashoffset:0;opacity:1}93%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.drawload .dl-pen{animation:dlpen2 7s linear infinite}
+@keyframes dlpen2{0%{offset-distance:0%;opacity:1}82%{offset-distance:100%;opacity:1}88%{offset-distance:100%;opacity:0}100%{offset-distance:100%;opacity:0}}
+.moodbtn{margin-top:12px}
+.moodbox{margin-top:12px;border:1.5px dashed var(--line);border-radius:14px;padding:12px 14px;transition:border-color .15s,background .15s}
+.moodbox.over{border-color:var(--or);background:#D1FE170a}
+.moodgrid{display:flex;flex-wrap:wrap;gap:8px}
+.moodgrid .sthumb img{width:84px;height:84px;object-fit:cover;background:#1a1a1a}
+.moodadd{width:84px!important;height:84px!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px!important;color:var(--mut)!important}
+.moodadd b{font-size:22px;color:var(--or)}

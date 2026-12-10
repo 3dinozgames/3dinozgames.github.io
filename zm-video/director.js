@@ -64,7 +64,7 @@ async function planStoryboard() {
   if (P.useModels) for (const [i, m] of P.models.entries()) { const o = outfitFor(m.id); const op = o && byId(P.products, o.productId);
     content.push({ type: "text", text: `Person ${i}: ${m.name || ""} ${m.desc || ""}. Outfit (locked for every shot): ${outfitText(o) || (o?.desc || "as in outfit photo") + (op ? `, wearing product \"${op.name}\"` : "")}` });
     if (m.sheet || m.photo) content.push(imgPart(await blobB64(m.sheet || m.photo))); if (o?.img) content.push(imgPart(await blobB64(o.img))); }
-  refsToContent(content);
+  refsToContent(content); await moodToContent(content);
   content.push({ type: "text", text: `Brief (Turkish, from the client): ${w.brief}${w.interp ? `\nCONFIRMED CREATIVE DIRECTION (the client approved exactly this; follow it): ${w.interp.text} — ${w.interp.brief_en || ""}` : ""}
 Brand: ${P.brand || "-"} · Platform/format: ${P.platform ? PLATFORMS[P.platform].name + " " + (P.placement || "") : ""} ${P.format} · Total duration: ${P.duration} s (end card 2 s included)
 People in the ad: ${P.useModels && P.models.length ? `yes — use the listed people (by index in "people") in most shots, wearing their locked outfit and the product; mix full-body, mid and product close-up shots` : "no — product only, no people or hands"}
@@ -273,7 +273,14 @@ function progressHTML() { const w = W(); if (!w.running && !wzBusy) return ""; c
     <div class="pg-steps">${phases.map(([k, t], i) => `<span class="${i < cur ? "done" : i === cur ? "now" : ""}">${i < cur ? "✓" : "●"} ${t}</span>`).join("")}</div></div>`; }
 /* yükleniyor animasyonu: beyaz kalemle çizilen yeşil çöp adam */
 const STICK = "M62,26 A12,12 0 1,1 38,26 A12,12 0 1,1 62,26 M50,38 L50,74 M50,50 L33,64 M50,50 L67,36 M50,74 L37,102 M50,74 L63,102";
-const drawLoader = (txt = "") => `<div class="drawload"><div class="dl-box"><svg viewBox="0 0 100 112" width="100" height="112" aria-hidden="true"><path class="dl-fig" d="${STICK}"/></svg><span class="dl-pen" style="offset-path:path('${STICK}')"><svg viewBox="0 0 10 28" aria-hidden="true"><path d="M5 28 L1.5 20 L1.5 3 Q1.5 0 5 0 Q8.5 0 8.5 3 L8.5 20 Z" fill="#fff"/><path d="M5 28 L3.3 24 L6.7 24 Z" fill="#D1FE17"/></svg></span></div>${txt ? `<div class="dl-txt">${txt}</div>` : ""}</div>`;
+/* Chrome kesik çizgi desenini her alt yolda yeniden başlattığı için her parça ayrı yol; kalemle senkron çizilir */
+const STICK_SEGS = ["M62,26 A12,12 0 1,1 38,26 A12,12 0 1,1 62,26", "M50,38 L50,74", "M50,50 L33,64", "M50,50 L67,36", "M50,74 L37,102", "M50,74 L63,102"];
+const STICK_LEN = [75.4, 36, 22.02, 22.02, 30.87, 30.87];
+(function () { const tot = STICK_LEN.reduce((a, b) => a + b, 0), draw = 82; let acc = 0, css = "";
+  STICK_LEN.forEach((L, k) => { const a = (acc / tot * draw).toFixed(2), b = ((acc + L) / tot * draw).toFixed(2); acc += L;
+    css += `.dl-s${k}{stroke-dasharray:${L + 1} ${L + 1};stroke-dashoffset:${L + 1};animation:dls${k} 7s linear infinite}@keyframes dls${k}{0%,${a}%{stroke-dashoffset:${L + 1};opacity:1}${b}%{stroke-dashoffset:0;opacity:1}93%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}`; });
+  const st = document.createElement("style"); st.textContent = `.dl-seg{fill:none;stroke:var(--or);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}` + css; document.head.appendChild(st); })();
+const drawLoader = (txt = "") => `<div class="drawload"><div class="dl-box"><svg viewBox="0 0 100 112" width="100" height="112" aria-hidden="true">${STICK_SEGS.map((d, k) => `<path class="dl-seg dl-s${k}" d="${d}"/>`).join("")}</svg><span class="dl-pen" style="offset-path:path('${STICK}')"><svg viewBox="0 0 10 28" aria-hidden="true"><path d="M5 28 L1.5 20 L1.5 3 Q1.5 0 5 0 Q8.5 0 8.5 3 L8.5 20 Z" fill="#fff"/><path d="M5 28 L3.3 24 L6.7 24 Z" fill="#D1FE17"/></svg></span></div>${txt ? `<div class="dl-txt">${txt}</div>` : ""}</div>`;
 const logDetails = () => `<details class="wzdet" ${step === "w2" || step === "w1" ? "open" : ""}><summary>Ayrıntılar</summary><div class="wzlog" id="wzlog">${logHTML()}</div></details>`;
 setInterval(() => { const c = document.querySelector(".progcard"); if (c && P && (wzBusy || W().running)) c.outerHTML = progressHTML(); }, 3000);
 
@@ -805,6 +812,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") document.get
 async function interpretBrief() {
   const w = W(); const prods = P.products.filter(p => p.img); const content = [];
   for (const p of prods) { const i = P.products.indexOf(p); content.push({ type: "text", text: `Product ${i}${prods.length > 1 ? (isMainProd(p, i) ? " (MAIN product — the hero of the ad)" : " (secondary product — supporting, never the focus)") : ""}: ${p.name || "product"}${p.desc ? " — " + p.desc : ""}` }); content.push(imgPart(await blobB64(p.img, 700))); }
+  await moodToContent(content);
   content.push({ type: "text", text: `Client brief: ${w.brief}
 People/models in the ad: ${P.useModels && P.models.length ? "yes" : "no"} · Format ${P.format} · ${P.duration} s
 Before anything is generated, confirm with the client what they mean, like a search engine's "Did you mean…?". Be short and concrete.
@@ -850,6 +858,7 @@ VIEWS.s_brief = () => { const w = W(); const a = w.interpAsk; const confirmed = 
   else if (asked) body = interpCard();
   else body = `<div class="card"><textarea id="wzBrief" style="min-height:150px" placeholder="Nerede geçsin, nasıl bir hava olsun, ürün nasıl görünsün, ne olsun? Birkaç cümle yeterli. Hangi dilde yazarsanız öneriler de o dilde gelir.">${esc(w.brief || "")}</textarea>
       <div class="row small" style="margin-top:6px"><span class="muted">Örnek:</span>${EX_BRIEFS.map(([t], k) => `<button class="sm ghost" data-act="wzEx" data-i="${k}">${t}</button>`).join("")}</div>
+      ${moodHTML()}
       <div class="grid" style="margin-top:6px"><div><label>Marka <span class="muted">(boşsa yapay zekâ üründen okur)</span></label>${inp("brand", P.brand, "ör. Lumberjack")}</div><div><label>Proje adı</label>${inp("name", P.name)}</div></div></div>
     <div class="card row gobar"><button class="ghost" data-step="${nextStep("s_brief", -1)}">← Geri</button><div class="grow"></div><button class="big" id="briefReady" data-act="briefReady" ${(w.brief || "").trim() ? "" : "disabled"}>Hazırım →<small>tarifinizi kontrol edip prompta çevireceğiz</small></button></div>`;
   return stepHead("Reklamı anlatın", briefBusy ? "" : confirmed && !briefEditing ? "Onayladığınız yön storyboard ve videolarda esas alınacak." : asked ? "" : "Reklamda ne görmek istediğinizi kendi cümlelerinizle yazın.") + body; };
@@ -870,3 +879,29 @@ document.addEventListener("input", e => { if (e.target.id !== "wzBrief" || step 
 /* storyboard: tarif onaylanmadıysa önce "Reklamı anlatın" adımına */
 { const _p = ACTS.wzPlan2; ACTS.wzPlan2 = el => { const w = W(); if (!(w.interp && w.interp.for === w.brief)) { step = "s_brief"; render(); toast("Önce tarifinizi onaylayın"); return; } _p(el); }; }
 { const _r = ACTS.wzReplan2; ACTS.wzReplan2 = el => { const w = W(); if (!(w.interp && w.interp.for === w.brief)) { step = "s_brief"; briefEditing = false; render(); toast("Baştan planlamadan önce tarifinizi onaylayın"); return; } _r(el); }; }
+
+/* ---------- fikri görsellerle destekleme (moodboard) ---------- */
+let moodOpen = false;
+function moodHTML() { const w = W(); const m = w.mood || [];
+  if (!moodOpen && !m.length) return `<button class="sm ghost moodbtn" data-act="moodOpen">🖼 Fikrimi görsellerle desteklemek istiyorum</button>`;
+  return `<div class="moodbox" data-mooddrop="1"><div class="row" style="margin-bottom:8px"><b style="font-size:14px">Fikrinizi anlatan görseller</b><span class="small muted">— renk, ışık, mekân, kadraj, hava… (ürünün kendisi değil)</span><div class="grow"></div>${m.length ? "" : `<button class="sm ghost" data-act="moodClose">Kapat</button>`}</div>
+    <div class="moodgrid">${m.map((b, j) => `<div class="sthumb"><img data-blob="${b}"><a data-act="moodRm" data-j="${j}" title="Kaldır">×</a></div>`).join("")}
+      <label class="addph moodadd"><b>+</b><span>Görsel ekle</span><input type="file" hidden multiple accept="image/*" data-file="moodImg"></label></div>
+    <div class="small muted" style="margin-top:6px">Sürükleyip bırakın, tek tek ya da birden çok seçin veya Cmd+V ile yapıştırın.${m.length ? ` · ${m.length} görsel` : ""}</div></div>`; }
+async function addMood(f) { if (!f?.type?.startsWith("image/")) return; const w = W(); w.mood ||= []; w.mood.push(await putBlob(f)); }
+async function moodToContent(content) { const m = (W().mood || []).slice(0, 8); if (!m.length) return;
+  content.push({ type: "text", text: `Mood/reference images the client added to explain the idea (${m.length}). Use them for look, light, place, framing, mood and action only — the product itself must always come from the product photos:` });
+  for (const b of m) { try { content.push(imgPart(await blobB64(b, 700))); } catch { } } }
+FILES.moodImg = async f => { await addMood(f); };
+Object.assign(ACTS, {
+  moodOpen: () => { moodOpen = true; render(); },
+  moodClose: () => { moodOpen = false; render(); },
+  moodRm: el => { const w = W(); w.mood.splice(+el.dataset.j, 1); save(); render(); },
+});
+document.addEventListener("dragover", e => { const z = e.target.closest?.("[data-mooddrop]"); if (z) { e.preventDefault(); z.classList.add("over"); } });
+document.addEventListener("dragleave", e => { const z = e.target.closest?.("[data-mooddrop]"); if (z && !z.contains(e.relatedTarget)) z.classList.remove("over"); });
+document.addEventListener("drop", async e => { const z = e.target.closest?.("[data-mooddrop]"); if (!z) return; e.preventDefault(); e.stopPropagation();
+  for (const f of [...e.dataTransfer.files]) await addMood(f); save(); render(); });
+document.addEventListener("paste", async e => { if (step !== "s_brief" || !document.querySelector("[data-mooddrop]")) return;
+  const fs = [...(e.clipboardData?.items || [])].filter(x => x.type.startsWith("image/")).map(x => x.getAsFile()); if (!fs.length) return; e.preventDefault();
+  for (const f of fs) await addMood(f); save(); render(); });
