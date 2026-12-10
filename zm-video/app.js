@@ -1,0 +1,633 @@
+/* ZM Video — tarayıcıda çalışan reklam video stüdyosu.
+   Veriler bu tarayıcıda (IndexedDB) durur; üretim Supabase proxy üzerinden Higgsfield API'ye gider. */
+"use strict";
+
+/* ---------- küçük yardımcılar ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function toast(msg, ms = 3500) { const d = document.createElement("div"); d.textContent = msg; $("#toast").appendChild(d); setTimeout(() => d.remove(), ms); }
+
+/* ---------- IndexedDB ---------- */
+const DB = (() => {
+  let dbp;
+  const open = () => dbp ||= new Promise((res, rej) => {
+    const r = indexedDB.open("zm-video", 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore("projects"); r.result.createObjectStore("blobs"); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const tx = async (store, mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction(store, mode); const q = fn(t.objectStore(store)); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); }); };
+  return {
+    get: (s, k) => tx(s, "readonly", o => o.get(k)),
+    put: (s, k, v) => tx(s, "readwrite", o => o.put(v, k)),
+    del: (s, k) => tx(s, "readwrite", o => o.delete(k)),
+    keys: s => tx(s, "readonly", o => o.getAllKeys()),
+  };
+})();
+const urlCache = new Map();
+async function putBlob(blob) { const id = "b_" + uid(); await DB.put("blobs", id, blob); return id; }
+async function getBlob(id) { return id ? DB.get("blobs", id) : null; }
+async function blobURL(id) { if (!id) return ""; if (urlCache.has(id)) return urlCache.get(id); const b = await getBlob(id); if (!b) return ""; const u = URL.createObjectURL(b); urlCache.set(id, u); return u; }
+/* <img data-blob="id"> öğelerini doldurur */
+async function hydrate(root = document) { for (const el of root.querySelectorAll("[data-blob]")) { const id = el.dataset.blob; if (!id) continue; const u = await blobURL(id); if (u && el.getAttribute("src") !== u) el.src = u; } }
+
+/* ---------- ayarlar ---------- */
+const DEFAULT_TEMPLATES = {
+  image: { path: "/nano-banana-pro/edit", body: { prompt: "{{prompt}}", image_urls: "{{image_urls}}", aspect_ratio: "{{aspect}}" } },
+  video: { path: "/bytedance/seedance-2.0/image-to-video", body: { prompt: "{{prompt}}", image_url: "{{start_image}}", reference_image_urls: "{{image_urls}}", reference_video_urls: "{{video_refs}}", duration: "{{duration}}", aspect_ratio: "{{aspect}}", resolution: "{{resolution}}" } },
+  cutout: { path: "", body: { image_url: "{{image}}" } },
+};
+const DEFAULT_SETTINGS = {
+  proxy: "https://qpyojavkynsrjdsfldje.supabase.co/functions/v1/zm-video-proxy",
+  token: "",
+  templates: DEFAULT_TEMPLATES,
+  rates: { videoDraftSec: 0.03, videoFinalSec: 0.1177, image: 0.04 },
+  statusPath: "/requests/{id}/status",
+};
+let S = Object.assign(structuredClone(DEFAULT_SETTINGS), JSON.parse(localStorage.getItem("zm-settings") || "{}"));
+const saveSettings = () => localStorage.setItem("zm-settings", JSON.stringify(S));
+
+/* ---------- proje modeli ---------- */
+const FORMATS = { "9:16": [1080, 1920], "1:1": [1080, 1080], "4:5": [1080, 1350], "16:9": [1920, 1080] };
+const MOVES = {
+  "": "— seç —",
+  static: "Sabit kamera", push: "Yavaş yaklaşma (push-in)", pull: "Uzaklaşma (pull-out)", panL: "Sola pan", panR: "Sağa pan",
+  tiltU: "Yukarı tilt", tiltD: "Aşağı tilt", orbit: "Ürün etrafında dönüş (orbit)", track: "Takip (tracking)", handheld: "Omuz kamerası",
+  low: "Yer seviyesi alçak açı", macro: "Makro detay", drone: "Drone / üstten", whip: "Hızlı geçiş (whip pan)",
+};
+const MOVE_EN = {
+  static: "locked-off static camera", push: "slow dolly push-in", pull: "slow dolly pull-out", panL: "smooth pan to the left", panR: "smooth pan to the right",
+  tiltU: "tilt up from the feet to the face", tiltD: "tilt down from the face to the feet", orbit: "camera orbits around the product", track: "tracking shot following the subject",
+  handheld: "subtle handheld camera", low: "ground-level low-angle camera very close to the product", macro: "macro close-up on product details", drone: "aerial top-down drone shot", whip: "fast whip pan transition",
+};
+function newProject(name = "Yeni proje") {
+  return {
+    id: "p_" + uid(), name, created: Date.now(), format: "9:16", duration: 15, setting: "", style: "photoreal cinematic commercial, natural light",
+    brand: "", logo: null, legal: "", endText: "", music: null, uploaded: {},
+    products: [], models: [], outfits: [], refs: [], shots: [], costs: [], exports: [],
+  };
+}
+let P = null, projects = [];
+let saveT;
+function save() { clearTimeout(saveT); saveT = setTimeout(() => DB.put("projects", P.id, P), 300); }
+async function loadProjects() {
+  const keys = await DB.keys("projects");
+  projects = (await Promise.all(keys.map(k => DB.get("projects", k)))).filter(Boolean).sort((a, b) => b.created - a.created);
+  if (!projects.length) { const p = newProject("İlk proje"); await DB.put("projects", p.id, p); projects = [p]; }
+  const last = localStorage.getItem("zm-last");
+  P = projects.find(p => p.id === last) || projects[0];
+}
+function setPath(obj, path, val) { const ks = path.split("."); let o = obj; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks.at(-1)] = val; }
+const byId = (arr, id) => arr.find(x => x.id === id);
+
+/* ---------- API (proxy) ---------- */
+async function api(path, { method = "GET", body } = {}) {
+  if (!S.proxy || !S.token) throw new Error("Önce Bağlantı adımında proxy adresi ve uygulama anahtarını girin.");
+  const r = await fetch(S.proxy + "/api" + path, { method, headers: { "x-app-token": S.token, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = { raw: t }; }
+  if (!r.ok) throw new Error(`API ${r.status}: ${t.slice(0, 300)}`);
+  return j;
+}
+async function uploadBlob(id) {
+  if (!id) return null;
+  if (P.uploaded[id]) return P.uploaded[id];
+  const b = await getBlob(id);
+  const r = await fetch(S.proxy + "/upload", { method: "POST", headers: { "x-app-token": S.token, "x-content-type": b.type || "application/octet-stream" }, body: b });
+  const j = await r.json(); if (!r.ok || !j.public_url) throw new Error("Yükleme hatası: " + JSON.stringify(j).slice(0, 200));
+  P.uploaded[id] = j.public_url; save(); return j.public_url;
+}
+function fill(tpl, vars) {
+  if (typeof tpl === "string") { const m = tpl.match(/^\{\{(\w+)\}\}$/); if (m) return vars[m[1]]; return tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? ""); }
+  if (Array.isArray(tpl)) return tpl.map(x => fill(x, vars));
+  if (tpl && typeof tpl === "object") { const o = {}; for (const [k, v] of Object.entries(tpl)) { const f = fill(v, vars); if (f === undefined || f === null || f === "" || (Array.isArray(f) && !f.length)) continue; o[k] = f; } return o; }
+  return tpl;
+}
+function logCost(kind, label, usd) { P.costs.push({ t: Date.now(), kind, label, usd: +usd.toFixed(4) }); save(); updateCost(); }
+async function submit(kind, vars, label, usd) {
+  const t = S.templates[kind]; if (!t?.path) throw new Error(`"${kind}" için model yolu tanımlı değil (Bağlantı → Model şablonları).`);
+  const body = fill(t.body, vars);
+  const j = await api(t.path, { method: "POST", body });
+  const id = j.request_id || j.id || j.requestId; if (!id) throw new Error("İstek kimliği dönmedi: " + JSON.stringify(j).slice(0, 200));
+  logCost(kind, label, usd); return id;
+}
+const resultURL = j => j?.video?.url || j?.images?.[0]?.url || j?.image?.url || j?.output?.url || j?.result?.url || (typeof j?.output === "string" ? j.output : null);
+async function waitResult(id, onTick) {
+  for (let i = 0; i < 400; i++) {
+    const j = await api(S.statusPath.replace("{id}", id));
+    onTick?.(j.status);
+    if (j.status === "completed") return j;
+    if (["failed", "nsfw", "canceled"].includes(j.status)) throw new Error("Üretim durumu: " + j.status + (j.error ? " — " + j.error : ""));
+    await sleep(i < 6 ? 3000 : 6000);
+  }
+  throw new Error("Zaman aşımı");
+}
+async function fetchToBlob(url) { const r = await fetch(url); if (!r.ok) throw new Error("İndirme " + r.status); return putBlob(await r.blob()); }
+async function genImage(prompt, imageBlobIds, aspect, label) {
+  const urls = []; for (const b of imageBlobIds.filter(Boolean)) urls.push(await uploadBlob(b));
+  const id = await submit("image", { prompt, image_urls: urls, aspect }, label, S.rates.image);
+  const j = await waitResult(id); const u = resultURL(j); if (!u) throw new Error("Sonuç görseli yok");
+  return fetchToBlob(u);
+}
+
+/* ---------- prompt kurucu ---------- */
+const ASPECT_EN = { "9:16": "Vertical 9:16", "1:1": "Square 1:1", "4:5": "Vertical 4:5", "16:9": "Horizontal 16:9" };
+function outfitFor(modelId) { return P.outfits.find(o => o.modelId === modelId); }
+function composePrompt(sh) {
+  const prod = byId(P.products, sh.productId);
+  const people = (sh.modelIds || []).map(mid => { const m = byId(P.models, mid); if (!m) return ""; const o = outfitFor(mid); const op = o && byId(P.products, o.productId);
+    return `${m.name || "model"} (${m.desc || "as in the reference photo"})${o ? `, wearing ${o.desc || "the outfit in the reference image"}` : ""}${op ? ` and ${op.name}` : ""}`; }).filter(Boolean);
+  const parts = [
+    `${ASPECT_EN[P.format]} ${P.style}.`,
+    sh.move ? `Camera: ${MOVE_EN[sh.move]}.` : "",
+    sh.refNote ? `Camera reference: ${sh.refNote}.` : "",
+    people.length ? `Cast: ${people.join("; ")}. Keep faces, outfits and colors identical to the reference images.` : "",
+    sh.action ? `Action: ${sh.action}.` : "",
+    P.setting ? `Setting: ${P.setting}.` : "",
+    prod ? `Hero product: ${prod.name}${prod.desc ? " — " + prod.desc : ""}, exact shape, color and details as in the product reference image, clearly visible.` : "",
+    "Realistic physics and natural motion. No on-screen text, no logos, no watermarks, no captions.",
+  ];
+  return parts.filter(Boolean).join(" ");
+}
+
+/* ---------- kural denetimi ---------- */
+function checkRules() {
+  const w = []; const sh = P.shots;
+  const total = sh.reduce((a, s) => a + (+s.dur || 0), 0) + (P.endText || P.logo ? 2 : 0);
+  if (Math.abs(total - P.duration) > 0.6) w.push(`Toplam süre ${total.toFixed(1)} sn, hedef ${P.duration} sn.`);
+  sh.forEach((s, i) => {
+    if (!s.productId) w.push(`Sahne ${i + 1}: ürün seçilmemiş.`);
+    if (i && s.productId && s.productId === sh[i - 1].productId && s.claim) w.push(`Sahne ${i + 1}: aynı ürün arka arkaya.`);
+    (s.modelIds || []).forEach(mid => { if (!outfitFor(mid)) w.push(`Sahne ${i + 1}: ${byId(P.models, mid)?.name || "manken"} için kilitli kombin yok.`); });
+  });
+  const claims = sh.map(s => (s.claim || "").trim().toLowerCase()).filter(Boolean);
+  claims.forEach((c, i) => { if (claims.indexOf(c) !== i) w.push(`"${c}" iddiası birden fazla sahnede.`); });
+  for (const s of sh) if (s.claim) { const p = byId(P.products, s.productId); const ok = p?.claims?.some(c => c.verified && c.text.trim().toLowerCase() === s.claim.trim().toLowerCase()); if (!ok) w.push(`"${s.claim}" iddiası ürün kartında doğrulanmış değil.`); }
+  return w;
+}
+
+/* ---------- referans analizi (tarayıcıda sahne tespiti) ---------- */
+async function analyzeRef(ref, onProg) {
+  const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.src = await blobURL(ref.blob);
+  await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("Video açılamadı")); });
+  const dur = v.duration; ref.duration = dur;
+  const c = document.createElement("canvas"); c.width = 64; c.height = 36; const cx = c.getContext("2d", { willReadFrequently: true });
+  const seek = t => new Promise(r => { v.onseeked = r; v.currentTime = t; });
+  const step = 0.1; let prev = null; const diffs = [];
+  for (let t = 0; t < dur; t += step) {
+    await seek(t); cx.drawImage(v, 0, 0, 64, 36); const d = cx.getImageData(0, 0, 64, 36).data;
+    const g = new Uint8Array(64 * 36); for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10;
+    let s = 0; if (prev) for (let i = 0; i < g.length; i++) s += Math.abs(g[i] - prev[i]); diffs.push({ t, d: prev ? s / g.length : 0 }); prev = g;
+    onProg?.(t / dur);
+  }
+  const cuts = [0];
+  for (let i = 1; i < diffs.length; i++) {
+    const win = diffs.slice(Math.max(1, i - 8), i).map(x => x.d).sort((a, b) => a - b); const med = win[Math.floor(win.length / 2)] || 0;
+    if (diffs[i].d > Math.max(22, med * 3.5) && diffs[i].t - cuts.at(-1) > 0.4) cuts.push(diffs[i].t);
+  }
+  cuts.push(dur);
+  const tc = document.createElement("canvas"); tc.width = 320; tc.height = Math.round(320 * v.videoHeight / v.videoWidth); const tx = tc.getContext("2d");
+  const shots = [];
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const t0 = cuts[i], t1 = cuts[i + 1]; await seek(Math.min(dur - 0.05, (t0 + t1) / 2)); tx.drawImage(v, 0, 0, tc.width, tc.height);
+    const thumb = await putBlob(await new Promise(r => tc.toBlob(r, "image/jpeg", 0.85)));
+    // basit hareket ipucu: başlangıç ve bitiş karelerinin ölçek/kayma farkı
+    shots.push({ id: uid(), t0: +t0.toFixed(2), t1: +t1.toFixed(2), thumb, move: "", note: "", blur: null, clip: null });
+  }
+  ref.w = v.videoWidth; ref.h = v.videoHeight; ref.shots = shots;
+}
+
+/* ---------- ffmpeg.wasm ---------- */
+let ff = null, ffLog = [];
+async function getFF(onMsg) {
+  if (ff) return ff;
+  onMsg?.("Video motoru yükleniyor (~32 MB, ilk sefer)…");
+  const { FFmpeg } = FFmpegWASM; const toBlobURL = async (u, type) => URL.createObjectURL(new Blob([await (await fetch(u)).arrayBuffer()], { type }));
+  const base = new URL("vendor/core", location.href).href;
+  const f = new FFmpeg(); f.on("log", ({ message }) => { ffLog.push(message); if (ffLog.length > 400) ffLog.shift(); });
+  await f.load({ coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"), wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm") });
+  ff = f; return ff;
+}
+async function ffRun(args) { ffLog = []; const code = await ff.exec(args); if (code !== 0) throw new Error("ffmpeg hata: " + ffLog.slice(-6).join(" | ")); }
+async function writeBlob(name, id) { await ff.writeFile(name, new Uint8Array(await (await getBlob(id)).arrayBuffer())); }
+async function readOut(name, type = "video/mp4") { const d = await ff.readFile(name); await ff.deleteFile(name).catch(() => {}); return new Blob([d.buffer], { type }); }
+
+/* referans sahnesinden ≥2 sn, isteğe bağlı logo bulanıklaştırılmış klip */
+async function makeRefClip(ref, s) {
+  await getFF(toast);
+  await writeBlob("ref.mp4", ref.blob);
+  const len = s.t1 - s.t0; const slow = len < 2.05 ? (2.1 / len) : 1;
+  let vf = `setpts=${slow.toFixed(4)}*PTS,scale=720:-2`;
+  if (s.blur) { const b = s.blur; vf = `split[a][b];[b]crop=iw*${b.w}:ih*${b.h}:iw*${b.x}:ih*${b.y},boxblur=12:2[bl];[a][bl]overlay=W*${b.x}:H*${b.y},` + vf; }
+  await ffRun(["-ss", String(s.t0), "-t", String(len), "-i", "ref.mp4", "-filter_complex", vf, "-an", "-r", "24", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "clip.mp4"]);
+  s.clip = await putBlob(await readOut("clip.mp4")); save();
+}
+
+/* ---------- kaplama (overlay) çizimi ---------- */
+async function loadImg(id) { if (!id) return null; const img = new Image(); img.src = await blobURL(id); await img.decode(); return img; }
+function wrap(ctx, text, maxW) { const words = text.split(/\s+/); const lines = []; let l = ""; for (const w of words) { const t = l ? l + " " + w : w; if (ctx.measureText(t).width > maxW && l) { lines.push(l); l = w; } else l = t; } if (l) lines.push(l); return lines; }
+async function drawOverlay(W, H, { claim, end } = {}) {
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d"); const u = Math.min(W, H) / 1080;
+  const logo = await loadImg(P.logo);
+  if (end) {
+    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(0, 0, W, H);
+    if (logo) { const lw = W * 0.5, lh = lw * logo.height / logo.width; x.drawImage(logo, (W - lw) / 2, H * 0.40 - lh / 2, lw, lh); }
+    if (P.endText) { x.fillStyle = "#fff"; x.font = `700 ${Math.round(52 * u)}px Inter, Arial, sans-serif`; x.textAlign = "center"; wrap(x, P.endText, W * 0.8).forEach((ln, i) => x.fillText(ln, W / 2, H * 0.58 + i * 64 * u)); }
+  } else if (logo) { const lw = 220 * u, lh = lw * logo.height / logo.width; x.drawImage(logo, W - lw - 40 * u, Math.max(60 * u, H * 0.06), lw, lh); }
+  if (claim) {
+    x.font = `800 ${Math.round(58 * u)}px Inter, Arial, sans-serif`; x.textAlign = "center";
+    const lines = wrap(x, claim.toLocaleUpperCase("tr"), W * 0.8); const y0 = H * 0.70;
+    lines.forEach((ln, i) => { const tw = x.measureText(ln).width; x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(W / 2 - tw / 2 - 20 * u, y0 + i * 72 * u - 56 * u, tw + 40 * u, 72 * u); x.fillStyle = "#fff"; x.fillText(ln, W / 2, y0 + i * 72 * u); });
+  }
+  if (P.legal) {
+    x.font = `400 ${Math.round(20 * u)}px Inter, Arial, sans-serif`; x.textAlign = "center"; const lines = wrap(x, P.legal, W * 0.86);
+    const bottom = H - Math.max(60 * u, H * 0.05); lines.forEach((ln, i) => { x.fillStyle = "rgba(0,0,0,.6)"; x.fillText(ln, W / 2 + 1, bottom - (lines.length - 1 - i) * 26 * u + 1); x.fillStyle = "rgba(255,255,255,.9)"; x.fillText(ln, W / 2, bottom - (lines.length - 1 - i) * 26 * u); });
+  }
+  return new Promise(r => c.toBlob(r, "image/png"));
+}
+
+/* ---------- dışa aktarma ---------- */
+function frameFilter(W, H, mode, ox = 0.5, oy = 0.5) {
+  if (mode === "blur") return `split[a][b];[a]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=30:3,eq=brightness=-0.08[bg];[b]scale=${W}:${H}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`;
+  return `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}:(iw-${W})*${ox}:(ih-${H})*${oy}`;
+}
+async function exportVideo(fmt, scale, onProg) {
+  const [W0, H0] = FORMATS[fmt]; const W = Math.round(W0 * scale / 2) * 2, H = Math.round(H0 * scale / 2) * 2;
+  await getFF(onProg);
+  const list = []; const shots = P.shots.filter(s => s.chosen);
+  if (!shots.length) throw new Error("Seçili çekim yok. Üretim adımında her sahne için bir çekim seçin.");
+  for (let i = 0; i < shots.length; i++) {
+    const s = shots[i]; const take = byId(s.takes, s.chosen); onProg(`Sahne ${i + 1}/${shots.length} işleniyor…`);
+    await writeBlob("in.mp4", take.blob); await ff.writeFile("ov.png", new Uint8Array(await (await drawOverlay(W, H, { claim: s.claim })).arrayBuffer()));
+    const fr = s.frame?.[fmt] || {}; const fl = frameFilter(W, H, fr.mode || "cover", fr.ox ?? 0.5, fr.oy ?? 0.5);
+    const fade = i === 0 ? `,fade=t=in:st=0:d=0.25` : "";
+    await ffRun(["-ss", String(s.trimIn || 0), "-t", String(s.dur), "-i", "in.mp4", "-i", "ov.png", "-filter_complex", `[0:v]${fl},fps=30,setsar=1[v];[v][1:v]overlay=0:0${fade},format=yuv420p[o]`, "-map", "[o]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", `s${i}.mp4`]);
+    list.push(`file 's${i}.mp4'`);
+  }
+  if (P.logo || P.endText) {
+    onProg("Kapanış kartı…"); const last = shots.at(-1); const take = byId(last.takes, last.chosen);
+    await writeBlob("in.mp4", take.blob); await ff.writeFile("ov.png", new Uint8Array(await (await drawOverlay(W, H, { end: true })).arrayBuffer()));
+    const fr = last.frame?.[fmt] || {};
+    await ffRun(["-sseof", "-0.1", "-i", "in.mp4", "-i", "ov.png", "-filter_complex", `[0:v]trim=end_frame=1,${frameFilter(W, H, fr.mode || "cover", fr.ox ?? 0.5, fr.oy ?? 0.5)},boxblur=8:1,setsar=1,loop=-1:1,trim=duration=2,fps=30[v];[v][1:v]overlay=0:0,fade=t=out:st=1.7:d=0.3,format=yuv420p[o]`, "-map", "[o]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "end.mp4"]);
+    list.push("file 'end.mp4'");
+  }
+  await ff.writeFile("list.txt", list.join("\n"));
+  onProg("Birleştiriliyor…");
+  await ffRun(["-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", "cat.mp4"]);
+  let out = "cat.mp4";
+  if (P.music) {
+    onProg("Müzik ekleniyor…"); await writeBlob("music", P.music);
+    const total = shots.reduce((a, s) => a + +s.dur, 0) + (P.logo || P.endText ? 2 : 0);
+    await ffRun(["-i", "cat.mp4", "-i", "music", "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", `afade=t=out:st=${Math.max(0, total - 1)}:d=1,loudnorm=I=-16`, "-c:a", "aac", "-b:a", "160k", "-shortest", "final.mp4"]);
+    out = "final.mp4";
+  }
+  const blob = await readOut(out);
+  for (const f of ["in.mp4", "ov.png", "list.txt", "music", "cat.mp4", "end.mp4", ...shots.map((_, i) => `s${i}.mp4`)]) await ff.deleteFile(f).catch(() => {});
+  const id = await putBlob(blob); P.exports.unshift({ id: uid(), blob: id, fmt, W, H, t: Date.now() }); save();
+  return id;
+}
+
+/* ---------- arayüz ---------- */
+const STEPS = [
+  ["conn", "Bağlantı"], ["proj", "Proje"], ["products", "Ürünler"], ["models", "Mankenler"], ["outfits", "Kombinler"],
+  ["refs", "Referans videolar"], ["board", "Storyboard"], ["prod", "Üretim"], ["edit", "Kurgu & format"], ["cost", "Maliyet"],
+];
+let step = localStorage.getItem("zm-step") || "proj";
+function updateCost() { const t = P.costs.reduce((a, c) => a + c.usd, 0); $("#costBadge").textContent = "$" + t.toFixed(2); }
+function renderTop() {
+  $("#projSel").innerHTML = projects.map(p => `<option value="${p.id}" ${p.id === P.id ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  $("#steps").innerHTML = STEPS.map(([k, n], i) => `<a data-step="${k}" class="${k === step ? "on" : ""}"><b>${i}</b>${n}</a>`).join("");
+  updateCost();
+}
+function render() { renderTop(); const v = $("#view"); v.innerHTML = VIEWS[step](); hydrate(v); afterRender[step]?.(); }
+
+const fileBtn = (act, label, accept = "image/*", extra = "", multiple = false) => `<label class="row" style="display:inline-flex;margin:0"><span class="pri" style="background:var(--pan2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;color:var(--tx)">${label}</span><input type="file" hidden accept="${accept}" data-file="${act}" ${extra} ${multiple ? "multiple" : ""}></label>`;
+const img = (id, cls = "thumb") => id ? `<img class="${cls}" data-blob="${id}">` : `<div class="${cls}" style="display:grid;place-items:center;color:var(--mut)">görsel yok</div>`;
+const inp = (path, val, ph = "", type = "text") => `<input type="${type}" data-bind="${path}" value="${esc(val)}" placeholder="${esc(ph)}">`;
+const area = (path, val, ph = "") => `<textarea data-bind="${path}" placeholder="${esc(ph)}">${esc(val)}</textarea>`;
+const sel = (path, val, opts) => `<select data-bind="${path}">${Object.entries(opts).map(([k, n]) => `<option value="${k}" ${k == val ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+
+const VIEWS = {
+  conn: () => `
+    <h1>Bağlantı</h1><p class="sub">Üretim istekleri Supabase'deki ZM Video proxy'sinden Higgsfield API'ye gider. Higgsfield anahtarları sadece Supabase'de durur; burada yalnızca uygulama anahtarı saklanır.</p>
+    <div class="card"><label>Proxy adresi</label><input type="text" data-set="proxy" value="${esc(S.proxy)}">
+      <label>Uygulama anahtarı (APP_TOKEN)</label><input type="password" data-set="token" value="${esc(S.token)}" placeholder="ads-…">
+      <div class="row" style="margin-top:10px"><button class="pri" data-act="ping">Bağlantıyı test et</button><span id="pingRes" class="muted small"></span></div></div>
+    <div class="card"><h2 style="margin-top:0">Model şablonları</h2>
+      <p class="muted small">Higgsfield API'deki model yolları ve gövde alanları. Yer tutucular: <code>{{prompt}}</code> <code>{{image_urls}}</code> <code>{{start_image}}</code> <code>{{video_refs}}</code> <code>{{duration}}</code> <code>{{aspect}}</code> <code>{{resolution}}</code> <code>{{draft}}</code> <code>{{image}}</code>. Boş kalan alanlar gönderilmez.</p>
+      ${["image", "video", "cutout"].map(k => `<label>${{ image: "Görsel (Nano Banana vb.)", video: "Video (Seedance vb.)", cutout: "Arka plan temizleme (isteğe bağlı)" }[k]}</label>
+        <input type="text" data-tpl-path="${k}" value="${esc(S.templates[k]?.path || "")}" placeholder="/model/yolu">
+        <textarea data-tpl-body="${k}" style="min-height:90px;font-family:ui-monospace,monospace;font-size:12px">${esc(JSON.stringify(S.templates[k]?.body || {}, null, 2))}</textarea>`).join("")}
+      <label>Durum sorgu yolu</label><input type="text" data-set="statusPath" value="${esc(S.statusPath)}">
+      <div class="row" style="margin-top:10px"><button data-act="resetTpl" class="ghost">Varsayılana dön</button></div></div>
+    <div class="card"><h2 style="margin-top:0">Fiyatlar (USD, maliyet takibi için)</h2>
+      <div class="grid"><div><label>Taslak video, saniye başı</label><input type="number" step="0.001" data-rate="videoDraftSec" value="${S.rates.videoDraftSec}"></div>
+      <div><label>Final video, saniye başı</label><input type="number" step="0.001" data-rate="videoFinalSec" value="${S.rates.videoFinalSec}"></div>
+      <div><label>Görsel, adet başı</label><input type="number" step="0.001" data-rate="image" value="${S.rates.image}"></div></div></div>`,
+
+  proj: () => `
+    <h1>Proje</h1><p class="sub">Formatı, süreyi, marka öğelerini ve genel sahne tarifini belirleyin.</p>
+    <div class="card"><div class="grid">
+      <div><label>Proje adı</label>${inp("name", P.name)}</div>
+      <div><label>Marka</label>${inp("brand", P.brand, "ör. Instreet × Lumberjack")}</div>
+      <div><label>Hedef süre (sn)</label>${inp("duration", P.duration, "", "number")}</div>
+      <div><label>Ana format (üretim)</label><div class="fmt">${Object.keys(FORMATS).map(f => `<button data-act="fmt" data-f="${f}" class="${P.format === f ? "on" : ""}">${f}</button>`).join("")}</div></div></div>
+      <label>Mekân / atmosfer (İngilizce yazarsanız daha iyi sonuç verir)</label>${area("setting", P.setting, "ör. snowy pine forest at golden hour, light snowfall, wooden logs, shallow stream")}
+      <label>Görsel stil</label>${inp("style", P.style)}
+    </div>
+    <div class="card"><h2 style="margin-top:0">Marka öğeleri</h2><div class="grid">
+      <div><label>Logo (şeffaf PNG)</label>${img(P.logo)}<div style="margin-top:6px">${fileBtn("logo", "Logo yükle", "image/png,image/*")}</div></div>
+      <div><label>Müzik</label>${P.music ? `<audio controls data-blob="${P.music}" style="width:100%"></audio>` : `<p class="muted small">yok</p>`}<div style="margin-top:6px">${fileBtn("music", "Müzik yükle", "audio/*")}</div></div>
+      <div style="grid-column:span 2"><label>Kapanış metni</label>${inp("endText", P.endText, "ör. Kış koleksiyonu Instreet'te")}
+        <label>Yasal metin (her sahnenin altında)</label>${area("legal", P.legal, "ör. Yapay zeka ile üretilmiştir. Ürünler renk, beden ve stok adedi olarak farklılık gösterebilir.")}</div></div></div>
+    <div class="card row"><button data-act="dupProj">Projeyi kopyala</button><button class="danger" data-act="delProj">Projeyi sil</button></div>`,
+
+  products: () => `
+    <h1>Ürünler</h1><p class="sub">Her ürünün net bir fotoğrafını yükleyin. Reklamda kullanılacak iddiaları yazın ve sadece doğrulanmış olanları işaretleyin; storyboard yalnızca doğrulanmış iddialara izin verir.</p>
+    <div class="row" style="margin-bottom:12px">${fileBtn("addProduct", "+ Ürün fotoğrafı ekle", "image/*", "", true)}</div>
+    <div class="grid">${P.products.map((p, i) => `<div class="card">
+      ${img(p.cutout || p.img)}
+      <label>Ürün adı</label>${inp(`products.${i}.name`, p.name, "ör. STAR HI siyah bot")}
+      <label>Kısa tarif (İngilizce)</label>${area(`products.${i}.desc`, p.desc, "black leather high-top winter boot, white sole, dial lacing")}
+      <label>İddialar</label>${(p.claims || []).map((c, j) => `<div class="row"><input type="text" style="flex:1" data-bind="products.${i}.claims.${j}.text" value="${esc(c.text)}"><label class="row small" style="margin:0"><input type="checkbox" data-check="products.${i}.claims.${j}.verified" ${c.verified ? "checked" : ""}> doğrulandı</label><button class="sm ghost" data-act="delClaim" data-i="${i}" data-j="${j}">×</button></div>`).join("")}
+      <div class="row" style="margin-top:6px"><button class="sm" data-act="addClaim" data-i="${i}">+ iddia</button>
+      <button class="sm" data-act="cutout" data-i="${i}">Arka planı temizle</button>
+      ${fileBtn("replaceProduct", "Değiştir", "image/*", `data-i="${i}"`)}
+      <button class="sm danger" data-act="delItem" data-list="products" data-i="${i}">Sil</button></div></div>`).join("") || `<p class="muted">Henüz ürün yok.</p>`}</div>`,
+
+  models: () => `
+    <h1>Mankenler</h1><p class="sub">Fenotip fotoğrafı yükleyin ya da tarif edin. "Karakter kartı üret" yüz ve beden tutarlılığı için ön/yan/arka görünümlü bir kart üretir; sahnelerde referans olarak bu kart kullanılır.</p>
+    <div class="row" style="margin-bottom:12px">${fileBtn("addModelPhoto", "+ Fotoğrafla manken", "image/*")}<button data-act="addModel">+ Tarifle manken</button></div>
+    <div class="grid">${P.models.map((m, i) => `<div class="card">
+      ${img(m.sheet || m.photo)}
+      ${m.sheet && m.photo ? `<div class="row small muted" style="margin-top:4px"><img data-blob="${m.photo}" style="width:40px;height:40px;object-fit:cover;border-radius:6px"> kaynak fotoğraf</div>` : ""}
+      <label>İsim</label>${inp(`models.${i}.name`, m.name, "ör. Kerem")}
+      <label>Tarif (İngilizce)</label>${area(`models.${i}.desc`, m.desc, "Turkish man, late 20s, short dark hair, light stubble, athletic build")}
+      <div class="row" style="margin-top:6px"><button class="sm pri" data-act="sheet" data-i="${i}">Karakter kartı üret</button>
+      ${fileBtn("modelPhoto", "Fotoğraf", "image/*", `data-i="${i}"`)}
+      <button class="sm danger" data-act="delItem" data-list="models" data-i="${i}">Sil</button></div></div>`).join("") || `<p class="muted">Henüz manken yok.</p>`}</div>`,
+
+  outfits: () => `
+    <h1>Kombinler</h1><p class="sub">Her mankene tek bir kombin ve ayakkabı kilitlenir; ilk sahneden kapanışa kadar aynı kalır. Kombin fotoğrafı yükleyin ya da tarif edip görselini ürettirin.</p>
+    ${P.models.length ? "" : `<div class="warnbox">Önce Mankenler adımında manken ekleyin.</div>`}
+    <div class="grid">${P.models.map(m => { const o = outfitFor(m.id); const oi = P.outfits.indexOf(o); return `<div class="card">
+      <b>${esc(m.name || "Manken")}</b> ${o ? `<span class="tag ok">kilitli</span>` : `<span class="tag warn">kombin yok</span>`}
+      ${o ? `${img(o.img)}
+        <label>Kombin tarifi (İngilizce)</label>${area(`outfits.${oi}.desc`, o.desc, "olive parka, dark grey cargo pants, beanie")}
+        <label>Ayakkabı / ürün</label>${sel(`outfits.${oi}.productId`, o.productId, { "": "— seç —", ...Object.fromEntries(P.products.map(p => [p.id, p.name || "ürün"])) })}
+        <div class="row" style="margin-top:6px"><button class="sm pri" data-act="outfitImg" data-id="${m.id}">Kombin görseli üret</button>${fileBtn("outfitPhoto", "Fotoğraf", "image/*", `data-id="${m.id}"`)}<button class="sm danger" data-act="delOutfit" data-id="${m.id}">Kaldır</button></div>`
+      : `<div class="row" style="margin-top:8px"><button class="sm" data-act="addOutfit" data-id="${m.id}">Tarifle kombin</button>${fileBtn("outfitPhoto", "Fotoğrafla kombin", "image/*", `data-id="${m.id}"`)}</div>`}
+    </div>`; }).join("")}</div>`,
+
+  refs: () => `
+    <h1>Referans videolar</h1><p class="sub">Beğendiğiniz reklamları yükleyin. Sahneler otomatik ayrılır; her sahneye kamera hareketini işaretleyin. Logo/marka yazısı varsa bulanıklaştırın (yoksa model yazıyı kopyalayabilir). "Klip hazırla" 2 saniyeden kısa sahneleri yavaşlatarak uzatır.</p>
+    <div class="row" style="margin-bottom:12px">${fileBtn("addRef", "+ Referans video yükle", "video/*", "", true)}</div>
+    ${P.refs.map((r, i) => `<div class="card">
+      <div class="row"><b>${esc(r.name)}</b><span class="muted small">${r.duration ? r.duration.toFixed(1) + " sn" : ""} ${r.w ? `${r.w}×${r.h}` : ""}</span><div class="grow"></div>
+        <button class="sm" data-act="analyze" data-i="${i}">${r.shots?.length ? "Yeniden analiz et" : "Sahneleri ayır"}</button>
+        <button class="sm danger" data-act="delItem" data-list="refs" data-i="${i}">Sil</button></div>
+      <div class="bar" id="rbar${i}" style="margin:8px 0;${r.shots?.length ? "display:none" : ""}"><i></i></div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">${(r.shots || []).map((s, j) => `<div>
+        <img class="thumb wide" data-blob="${s.thumb}">
+        <div class="small muted">${s.t0.toFixed(1)}–${s.t1.toFixed(1)} sn · ${(s.t1 - s.t0).toFixed(1)} sn ${s.clip ? `<span class="tag ok">klip hazır</span>` : ""}</div>
+        ${sel(`refs.${i}.shots.${j}.move`, s.move, MOVES)}
+        <input type="text" data-bind="refs.${i}.shots.${j}.note" value="${esc(s.note)}" placeholder="not (ör. bot sudan çıkıyor, yere yakın)" style="margin-top:4px">
+        <div class="row" style="margin-top:4px"><button class="sm" data-act="blurBox" data-i="${i}" data-j="${j}">${s.blur ? "Bulanık alanı değiştir" : "Logo bulanıklaştır"}</button><button class="sm" data-act="clip" data-i="${i}" data-j="${j}">Klip hazırla</button><button class="sm pri" data-act="toBoard" data-i="${i}" data-j="${j}">→ Storyboard</button></div>
+      </div>`).join("")}</div></div>`).join("") || `<p class="muted">Henüz referans yok.</p>`}`,
+
+  board: () => { const w = checkRules(); const total = P.shots.reduce((a, s) => a + (+s.dur || 0), 0);
+    return `<h1>Storyboard</h1><p class="sub">Her sahne için ürün, manken, kamera hareketi ve aksiyonu belirleyin. İstem otomatik yazılır, isterseniz elle düzeltin. Başlangıç karesi üretmek videonun tutarlılığını artırır.</p>
+    <div class="row" style="margin-bottom:10px"><button data-act="addShot">+ Sahne</button><button data-act="autoBoard">Referanslardan otomatik oluştur</button>
+      <span class="pill">${P.shots.length} sahne · ${total.toFixed(1)} sn${P.logo || P.endText ? " + 2 sn kapanış" : ""} / hedef ${P.duration} sn</span></div>
+    ${w.length ? `<div class="warnbox">${w.map(esc).join("<br>")}</div>` : P.shots.length ? `<div class="card small" style="color:var(--ok)">Kurallar tamam.</div>` : ""}
+    <div class="shots">${P.shots.map((s, i) => { const ref = s.ref && byId(P.refs, s.ref.refId); const rs = ref && byId(ref.shots || [], s.ref.shotId);
+      return `<div class="card shot">
+      <div>${img(s.startFrame, "thumb")}<div class="small muted" style="margin-top:4px">başlangıç karesi</div>
+        <div class="row" style="margin-top:4px"><button class="sm pri" data-act="genFrame" data-i="${i}">Kare üret</button>${fileBtn("framePhoto", "Yükle", "image/*", `data-i="${i}"`)}</div>
+        ${rs ? `<img class="thumb wide" data-blob="${rs.thumb}" style="margin-top:8px"><div class="small muted">referans ${rs.clip ? `<span class="tag ok">klip</span>` : `<span class="tag">yalnız not</span>`}</div>` : ""}</div>
+      <div><div class="row"><b>Sahne ${i + 1}</b><div class="grow"></div><button class="sm ghost" data-act="mvShot" data-i="${i}" data-d="-1">↑</button><button class="sm ghost" data-act="mvShot" data-i="${i}" data-d="1">↓</button><button class="sm danger" data-act="delItem" data-list="shots" data-i="${i}">Sil</button></div>
+        <div class="grid" style="grid-template-columns:1fr 1fr 90px"><div><label>Ürün</label>${sel(`shots.${i}.productId`, s.productId, { "": "— seç —", ...Object.fromEntries(P.products.map(p => [p.id, p.name || "ürün"])) })}</div>
+          <div><label>Kamera</label>${sel(`shots.${i}.move`, s.move, MOVES)}</div><div><label>Süre (sn)</label>${inp(`shots.${i}.dur`, s.dur, "", "number")}</div></div>
+        <label>Mankenler</label><div class="row">${P.models.map(m => `<label class="row small" style="margin:0"><input type="checkbox" data-model="${i}" value="${m.id}" ${(s.modelIds || []).includes(m.id) ? "checked" : ""}> ${esc(m.name || "manken")}</label>`).join("") || `<span class="muted small">manken yok</span>`}</div>
+        <label>Aksiyon (İngilizce)</label>${inp(`shots.${i}.action`, s.action, "ör. boot stomps into the shallow stream, water splashes")}
+        <label>Ekran iddiası (isteğe bağlı)</label>${sel(`shots.${i}.claim`, s.claim, { "": "— yok —", ...Object.fromEntries((byId(P.products, s.productId)?.claims || []).filter(c => c.verified).map(c => [c.text, c.text])) })}
+      </div>
+      <div><label>İstem ${s.promptEdited ? `<span class="tag warn">elle düzenlendi</span> <button class="sm ghost" data-act="resetPrompt" data-i="${i}">otomatiğe dön</button>` : `<span class="tag">otomatik</span>`}</label>
+        <textarea data-prompt="${i}" style="min-height:220px;font-size:12px">${esc(s.promptEdited ? s.prompt : composePrompt(s))}</textarea></div>
+    </div>`; }).join("")}</div>`; },
+
+  prod: () => `
+    <h1>Üretim</h1><p class="sub">Önce ucuz taslaklarla hareketi deneyin, beğendiğiniz sahneyi final çözünürlükte üretin. Her sahne için bir çekim seçin ve başlangıç noktasını ayarlayın.</p>
+    <div class="row" style="margin-bottom:10px"><button data-act="draftAll">Eksik taslakları üret</button>
+      <span class="muted small">Tahmini: taslak ${P.shots.length} × ~$${(S.rates.videoDraftSec * 5).toFixed(2)} · final ~$${(S.rates.videoFinalSec * 5).toFixed(2)} / sahne</span></div>
+    ${P.shots.map((s, i) => `<div class="card">
+      <div class="row"><b>Sahne ${i + 1}</b><span class="muted small">${esc(byId(P.products, s.productId)?.name || "")} · ${MOVES[s.move] || ""} · ${s.dur} sn</span><div class="grow"></div>
+        <label class="small row" style="margin:0">Üretim süresi <select data-bind="shots.${i}.genDur" style="width:auto">${[4, 5, 6, 8, 10].map(d => `<option ${+(s.genDur || 5) === d ? "selected" : ""}>${d}</option>`).join("")}</select> sn</label>
+        <button class="sm" data-act="gen" data-i="${i}" data-mode="draft">Taslak (480p)</button><button class="sm pri" data-act="gen" data-i="${i}" data-mode="final">Final (1080p)</button></div>
+      <div class="takes" style="margin-top:8px">${(s.takes || []).map(t => `<div class="take ${s.chosen === t.id ? "sel" : ""}">
+        ${t.blob ? `<video data-blob="${t.blob}" muted loop playsinline controls preload="metadata"></video>` : `<div class="thumb wide" style="display:grid;place-items:center" class="small">${esc(t.status)}</div>`}
+        <div class="small muted">${t.mode === "final" ? "1080p" : "480p"} · ${esc(t.status)}</div>
+        <div class="row">${t.blob ? `<button class="sm ${s.chosen === t.id ? "pri" : ""}" data-act="choose" data-i="${i}" data-t="${t.id}">${s.chosen === t.id ? "Seçili" : "Seç"}</button>` : ""}
+          ${t.error ? `<span class="tag bad" title="${esc(t.error)}">hata</span>` : ""}<button class="sm ghost danger" data-act="delTake" data-i="${i}" data-t="${t.id}">×</button></div></div>`).join("") || `<span class="muted small">henüz çekim yok</span>`}</div>
+      ${s.chosen ? `<label>Başlangıç noktası (sn) — sahne ${s.dur} sn kullanılacak</label><input type="range" min="0" max="${Math.max(0, (byId(s.takes, s.chosen)?.len || 5) - s.dur).toFixed(2)}" step="0.05" value="${s.trimIn || 0}" data-trim="${i}" style="width:100%"><span class="small muted" id="trimv${i}">${(s.trimIn || 0).toFixed(2)} sn</span>` : ""}
+    </div>`).join("") || `<p class="muted">Önce storyboard'a sahne ekleyin.</p>`}`,
+
+  edit: () => { const fmt = window.editFmt || P.format; window.editFmt = fmt;
+    return `<h1>Kurgu & format</h1><p class="sub">Videoyu tek formatta üretip diğer formatlara bozmadan uyarlayın: her sahne için kadrajı kaydırın ya da bulanık arka planla sığdırın. Yazılar ve logo her formatta yeniden yerleşir.</p>
+    <div class="card"><div class="row"><span>Çıktı formatı:</span><div class="fmt">${Object.keys(FORMATS).map(f => `<button data-act="editFmt" data-f="${f}" class="${fmt === f ? "on" : ""}">${f}${f === P.format ? " (ana)" : ""}</button>`).join("")}</div>
+      <div class="grow"></div><select id="expScale" style="width:auto"><option value="0.5">Önizleme (yarım çözünürlük, hızlı)</option><option value="1">Tam çözünürlük</option></select><button class="pri" data-act="export">Videoyu oluştur</button></div>
+      <div class="bar" style="margin-top:10px"><i id="expBar"></i></div><div id="expMsg" class="small muted" style="margin-top:4px"></div></div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">${P.shots.filter(s => s.chosen).map(s => { const i = P.shots.indexOf(s); const fr = s.frame?.[fmt] || {};
+      return `<div class="card"><b>Sahne ${i + 1}</b><div class="frameprev" style="margin-top:6px"><canvas data-fprev="${i}"></canvas></div>
+        <div class="row" style="margin-top:6px"><select data-fmode="${i}" style="width:auto"><option value="cover" ${fr.mode !== "blur" ? "selected" : ""}>Kırp</option><option value="blur" ${fr.mode === "blur" ? "selected" : ""}>Bulanık arka plan</option></select></div>
+        <label>Yatay kadraj</label><input type="range" min="0" max="1" step="0.01" value="${fr.ox ?? 0.5}" data-fx="${i}" style="width:100%">
+        <label>Dikey kadraj</label><input type="range" min="0" max="1" step="0.01" value="${fr.oy ?? 0.5}" data-fy="${i}" style="width:100%"></div>`; }).join("") || `<p class="muted">Üretim adımında sahneler için çekim seçin.</p>`}</div>
+    <h2>Oluşturulan videolar</h2><div class="grid">${P.exports.map(e => `<div class="card"><video data-blob="${e.blob}" controls playsinline></video><div class="row small muted">${e.fmt} · ${e.W}×${e.H} · ${new Date(e.t).toLocaleString("tr")}<div class="grow"></div><button class="sm" data-act="download" data-b="${e.blob}" data-n="${esc(P.name)}_${e.fmt.replace(":", "x")}.mp4">İndir</button></div></div>`).join("") || `<p class="muted">Henüz yok.</p>`}</div>`; },
+
+  cost: () => { const sum = k => P.costs.filter(c => !k || c.kind === k).reduce((a, c) => a + c.usd, 0);
+    return `<h1>Maliyet</h1><p class="sub">Bu projede gönderilen isteklerin tahmini maliyeti (Bağlantı adımındaki fiyatlarla hesaplanır; kesin tutar Higgsfield konsolunda).</p>
+    <div class="grid"><div class="card"><div class="muted small">Toplam</div><div style="font-size:24px">$${sum().toFixed(2)}</div></div>
+      <div class="card"><div class="muted small">Video</div><div style="font-size:24px">$${sum("video").toFixed(2)}</div></div>
+      <div class="card"><div class="muted small">Görsel</div><div style="font-size:24px">$${(sum("image") + sum("cutout")).toFixed(2)}</div></div></div>
+    <div class="card"><table><tr><th>Zaman</th><th>Tür</th><th>İş</th><th>USD</th></tr>${P.costs.slice().reverse().map(c => `<tr><td>${new Date(c.t).toLocaleString("tr")}</td><td>${c.kind}</td><td>${esc(c.label)}</td><td>${c.usd.toFixed(3)}</td></tr>`).join("")}</table></div>`; },
+};
+
+/* çerçeve önizlemesi */
+const afterRender = {
+  edit: async () => {
+    const fmt = window.editFmt; const [W, H] = FORMATS[fmt];
+    for (const cv of document.querySelectorAll("[data-fprev]")) {
+      const s = P.shots[+cv.dataset.fprev]; const take = byId(s.takes, s.chosen); if (!take?.blob) continue;
+      const v = document.createElement("video"); v.muted = true; v.src = await blobURL(take.blob);
+      await new Promise(r => v.onloadeddata = r); await new Promise(r => { v.onseeked = r; v.currentTime = (s.trimIn || 0) + Math.min(0.5, s.dur / 2); });
+      cv._v = v; drawPrev(cv, s, W, H);
+    }
+  },
+};
+function drawPrev(cv, s, W, H) {
+  const v = cv._v; if (!v) return; const fr = s.frame?.[window.editFmt] || {}; const sc = 300 / Math.max(W, H);
+  cv.width = Math.round(W * sc); cv.height = Math.round(H * sc); const x = cv.getContext("2d"); const vw = v.videoWidth, vh = v.videoHeight;
+  const cover = Math.max(cv.width / vw, cv.height / vh), fit = Math.min(cv.width / vw, cv.height / vh);
+  if (fr.mode === "blur") { x.filter = "blur(10px) brightness(.9)"; x.drawImage(v, (cv.width - vw * cover) / 2, (cv.height - vh * cover) / 2, vw * cover, vh * cover); x.filter = "none"; x.drawImage(v, (cv.width - vw * fit) / 2, (cv.height - vh * fit) / 2, vw * fit, vh * fit); }
+  else { const dw = vw * cover, dh = vh * cover; x.drawImage(v, -(dw - cv.width) * (fr.ox ?? 0.5), -(dh - cv.height) * (fr.oy ?? 0.5), dw, dh); }
+}
+
+/* ---------- eylemler ---------- */
+async function busy(btn, fn) { const t = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = "…"; } try { await fn(); } catch (e) { console.error(e); toast("Hata: " + e.message, 7000); } finally { if (btn) { btn.disabled = false; btn.textContent = t; } } }
+function shotFrameSet(i, k, v) { const s = P.shots[i]; s.frame ||= {}; s.frame[window.editFmt] ||= {}; s.frame[window.editFmt][k] = v; save(); }
+
+async function genTake(i, mode) {
+  const s = P.shots[i]; const prompt = s.promptEdited ? s.prompt : composePrompt(s);
+  const take = { id: uid(), mode, status: "gönderiliyor", t: Date.now() }; s.takes ||= []; s.takes.unshift(take); save(); if (step === "prod") render();
+  try {
+    const prod = byId(P.products, s.productId);
+    const refImgs = [prod?.cutout || prod?.img, ...(s.modelIds || []).flatMap(mid => { const m = byId(P.models, mid); const o = outfitFor(mid); return [m?.sheet || m?.photo, o?.img]; })].filter(Boolean).slice(0, 6);
+    const urls = []; for (const b of refImgs) urls.push(await uploadBlob(b));
+    const ref = s.ref && byId(P.refs, s.ref.refId); const rs = ref && byId(ref.shots || [], s.ref.shotId);
+    const vrefs = rs?.clip ? [await uploadBlob(rs.clip)] : [];
+    const start = s.startFrame ? await uploadBlob(s.startFrame) : null;
+    const dur = +(s.genDur || 5);
+    const id = await submit("video", { prompt, image_urls: urls, start_image: start, video_refs: vrefs, duration: dur, aspect: P.format, resolution: mode === "final" ? "1080p" : "480p", draft: mode === "draft" },
+      `Sahne ${i + 1} ${mode === "final" ? "final" : "taslak"}`, dur * (mode === "final" ? S.rates.videoFinalSec : S.rates.videoDraftSec));
+    take.reqId = id; take.status = "sırada"; save(); if (step === "prod") render();
+    const j = await waitResult(id, st => { if (take.status !== st) { take.status = st; if (step === "prod") render(); } });
+    take.url = resultURL(j); take.status = "indiriliyor"; take.blob = await fetchToBlob(take.url);
+    const v = document.createElement("video"); v.src = await blobURL(take.blob); await new Promise(r => v.onloadedmetadata = r); take.len = v.duration;
+    take.status = "hazır"; if (!s.chosen) s.chosen = take.id;
+  } catch (e) { take.status = "hata"; take.error = e.message; toast(`Sahne ${i + 1}: ${e.message}`, 8000); }
+  save(); if (step === "prod") render();
+}
+
+/* başlangıç karesi */
+async function genFrame(i) {
+  const s = P.shots[i]; const prod = byId(P.products, s.productId);
+  const imgs = [prod?.cutout || prod?.img, ...(s.modelIds || []).flatMap(mid => { const m = byId(P.models, mid); const o = outfitFor(mid); return [m?.sheet || m?.photo, o?.img]; })];
+  const prompt = (s.promptEdited ? s.prompt : composePrompt(s)).replace(/Camera: [^.]*\./, "") + " This is the first frame of the shot, a single still photograph.";
+  s.startFrame = await genImage(prompt, imgs, P.format, `Sahne ${i + 1} başlangıç karesi`); save();
+}
+
+/* logo bulanıklaştırma alanı seçimi */
+async function pickBlur(ref, s) {
+  const u = await blobURL(s.thumb); const im = new Image(); im.src = u; await im.decode();
+  const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:30;display:grid;place-items:center";
+  ov.innerHTML = `<div style="text-align:center"><p>Bulanıklaştırılacak alanı sürükleyerek seçin</p><canvas style="max-width:90vw;max-height:70vh;cursor:crosshair;border-radius:8px"></canvas><div class="row" style="justify-content:center;margin-top:8px"><button class="pri">Kaydet</button><button>Kaldır</button><button>İptal</button></div></div>`;
+  document.body.appendChild(ov); const cv = ov.querySelector("canvas"); cv.width = im.width * 2; cv.height = im.height * 2; const x = cv.getContext("2d");
+  let b = s.blur ? { ...s.blur } : null, st = null;
+  const draw = () => { x.drawImage(im, 0, 0, cv.width, cv.height); if (b) { x.strokeStyle = "#f28c28"; x.lineWidth = 3; x.fillStyle = "rgba(242,140,40,.25)"; x.fillRect(b.x * cv.width, b.y * cv.height, b.w * cv.width, b.h * cv.height); x.strokeRect(b.x * cv.width, b.y * cv.height, b.w * cv.width, b.h * cv.height); } }; draw();
+  const pos = e => { const r = cv.getBoundingClientRect(); return [clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)]; };
+  cv.onpointerdown = e => { st = pos(e); cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove = e => { if (!st) return; const p = pos(e); b = { x: Math.min(st[0], p[0]), y: Math.min(st[1], p[1]), w: Math.abs(p[0] - st[0]), h: Math.abs(p[1] - st[1]) }; draw(); };
+  cv.onpointerup = () => st = null;
+  const [ok, rm, cancel] = ov.querySelectorAll("button");
+  return new Promise(res => { ok.onclick = () => { if (b && b.w > 0.01) { s.blur = { x: +b.x.toFixed(3), y: +b.y.toFixed(3), w: +b.w.toFixed(3), h: +b.h.toFixed(3) }; s.clip = null; } ov.remove(); res(); }; rm.onclick = () => { s.blur = null; s.clip = null; ov.remove(); res(); }; cancel.onclick = () => { ov.remove(); res(); }; });
+}
+
+function shotFromRef(r, s) { return { id: uid(), productId: "", modelIds: [], move: s.move, dur: +clamp(s.t1 - s.t0, 0.6, 3).toFixed(1), action: s.note || "", refNote: s.note || "", claim: "", ref: { refId: r.id, shotId: s.id }, takes: [], genDur: 5 }; }
+
+const ACTS = {
+  ping: async () => { const out = $("#pingRes"); out.textContent = "deneniyor…";
+    try { const r = await fetch(S.proxy + "/ping"); const j = await r.json(); if (!j.key) { out.textContent = "Proxy çalışıyor ama Higgsfield anahtarları girilmemiş."; return; }
+      const t = await fetch(S.proxy + "/api/requests/test/status", { headers: { "x-app-token": S.token } });
+      out.textContent = t.status === 401 ? "Uygulama anahtarı yanlış." : "Bağlantı tamam ✓"; checkConn(); } catch (e) { out.textContent = "Ulaşılamadı: " + e.message; } },
+  resetTpl: () => { S.templates = structuredClone(DEFAULT_TEMPLATES); saveSettings(); render(); },
+  fmt: el => { P.format = el.dataset.f; save(); render(); },
+  dupProj: async () => { const c = structuredClone(P); c.id = "p_" + uid(); c.name += " (kopya)"; c.created = Date.now(); await DB.put("projects", c.id, c); projects.unshift(c); P = c; localStorage.setItem("zm-last", c.id); render(); },
+  delProj: async () => { if (!confirm(`"${P.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", P.id); await loadProjects(); render(); },
+  addClaim: el => { P.products[el.dataset.i].claims.push({ text: "", verified: false }); save(); render(); },
+  delClaim: el => { P.products[el.dataset.i].claims.splice(el.dataset.j, 1); save(); render(); },
+  delItem: el => { if (!confirm("Silinsin mi?")) return; const arr = P[el.dataset.list]; const [x] = arr.splice(el.dataset.i, 1); if (el.dataset.list === "models") P.outfits = P.outfits.filter(o => o.modelId !== x.id); save(); render(); },
+  cutout: el => busy(el, async () => { const p = P.products[el.dataset.i];
+    if (!S.templates.cutout?.path) { toast("Arka plan temizleme için Bağlantı adımında model yolu girin. Şimdilik fotoğraf olduğu gibi kullanılacak."); return; }
+    const id = await submit("cutout", { image: await uploadBlob(p.img) }, `${p.name} arka plan`, S.rates.image); const j = await waitResult(id); p.cutout = await fetchToBlob(resultURL(j)); save(); render(); }),
+  addModel: () => { P.models.push({ id: uid(), name: "", desc: "", photo: null, sheet: null }); save(); render(); },
+  sheet: el => busy(el, async () => { const m = P.models[el.dataset.i];
+    const prompt = `Character reference sheet of ${m.desc || "the person in the reference photo"}: front view, three-quarter view, side profile and back view, full body plus a face close-up, neutral grey studio background, even soft light, plain neutral clothing, photoreal, consistent identity across all views. No text.`;
+    m.sheet = await genImage(prompt, [m.photo], "16:9", `${m.name || "manken"} karakter kartı`); save(); render(); }),
+  addOutfit: el => { P.outfits.push({ id: uid(), modelId: el.dataset.id, desc: "", img: null, productId: "" }); save(); render(); },
+  delOutfit: el => { P.outfits = P.outfits.filter(o => o.modelId !== el.dataset.id); save(); render(); },
+  outfitImg: el => busy(el, async () => { const m = byId(P.models, el.dataset.id); const o = outfitFor(m.id); const p = byId(P.products, o.productId);
+    const prompt = `Full-body fashion photo of ${m.desc || "the person in the reference"}, wearing ${o.desc || "a casual outfit"}${p ? ` and ${p.name}${p.desc ? " (" + p.desc + ")" : ""} exactly as in the product reference` : ""}. Standing, neutral studio background, photoreal. No text.`;
+    o.img = await genImage(prompt, [m.sheet || m.photo, p?.cutout || p?.img], "3:4", `${m.name} kombin`); save(); render(); }),
+  analyze: el => busy(el, async () => { const i = +el.dataset.i; const bar = $(`#rbar${i}`); bar.style.display = ""; await analyzeRef(P.refs[i], f => bar.firstChild.style.width = (f * 100).toFixed(0) + "%"); save(); render(); }),
+  blurBox: async el => { const r = P.refs[el.dataset.i]; await pickBlur(r, r.shots[el.dataset.j]); save(); render(); },
+  clip: el => busy(el, async () => { const r = P.refs[el.dataset.i]; await makeRefClip(r, r.shots[el.dataset.j]); render(); }),
+  toBoard: el => { const r = P.refs[el.dataset.i]; P.shots.push(shotFromRef(r, r.shots[el.dataset.j])); save(); toast(`Storyboard'a eklendi (sahne ${P.shots.length})`); },
+  addShot: () => { P.shots.push({ id: uid(), productId: "", modelIds: [], move: "", dur: 1.5, action: "", claim: "", takes: [], genDur: 5 }); save(); render(); },
+  autoBoard: () => { const src = P.refs.flatMap(r => (r.shots || []).filter(s => s.move).map(s => [r, s]));
+    if (!src.length) { toast("Önce referans sahnelerine kamera hareketi işaretleyin."); return; }
+    if (P.shots.length && !confirm("Mevcut storyboard'un yerine yenisi oluşturulsun mu?")) return;
+    const target = P.duration - (P.logo || P.endText ? 2 : 0); P.shots = []; let t = 0, k = 0;
+    while (t < target - 0.4 && k < src.length) { const [r, s] = src[k++]; const sh = shotFromRef(r, s); sh.dur = +Math.min(sh.dur, target - t).toFixed(1);
+      if (P.products.length) sh.productId = P.products[P.shots.length % P.products.length].id; sh.modelIds = P.models.slice(0, 1).map(m => m.id); P.shots.push(sh); t += sh.dur; }
+    save(); render(); },
+  mvShot: el => { const i = +el.dataset.i, j = i + +el.dataset.d; if (j < 0 || j >= P.shots.length) return; [P.shots[i], P.shots[j]] = [P.shots[j], P.shots[i]]; save(); render(); },
+  resetPrompt: el => { const s = P.shots[el.dataset.i]; s.promptEdited = false; s.prompt = ""; save(); render(); },
+  genFrame: el => busy(el, async () => { await genFrame(+el.dataset.i); render(); }),
+  gen: el => { genTake(+el.dataset.i, el.dataset.mode); },
+  draftAll: () => { P.shots.forEach((s, i) => { if (!(s.takes || []).some(t => t.status !== "hata")) genTake(i, "draft"); }); },
+  choose: el => { P.shots[el.dataset.i].chosen = el.dataset.t; save(); render(); },
+  delTake: el => { const s = P.shots[el.dataset.i]; s.takes = s.takes.filter(t => t.id !== el.dataset.t); if (s.chosen === el.dataset.t) s.chosen = s.takes.find(t => t.blob)?.id || null; save(); render(); },
+  editFmt: el => { window.editFmt = el.dataset.f; render(); },
+  export: el => busy(el, async () => { const bar = $("#expBar"), msg = $("#expMsg"); const n = P.shots.filter(s => s.chosen).length + 3; let k = 0;
+    const onProg = m => { msg.textContent = m; bar.style.width = Math.min(100, (++k / n) * 100) + "%"; };
+    await exportVideo(window.editFmt, +$("#expScale").value, onProg); msg.textContent = "Hazır ✓"; bar.style.width = "100%"; render(); }),
+  download: async el => { const a = document.createElement("a"); a.href = await blobURL(el.dataset.b); a.download = el.dataset.n; a.click(); },
+};
+
+const FILES = {
+  logo: async (f) => { P.logo = await putBlob(f); },
+  music: async (f) => { P.music = await putBlob(f); },
+  addProduct: async (f) => { P.products.push({ id: uid(), name: f.name.replace(/\.\w+$/, ""), desc: "", img: await putBlob(f), cutout: null, claims: [] }); },
+  replaceProduct: async (f, el) => { const p = P.products[el.dataset.i]; p.img = await putBlob(f); p.cutout = null; },
+  addModelPhoto: async (f) => { P.models.push({ id: uid(), name: "", desc: "", photo: await putBlob(f), sheet: null }); },
+  modelPhoto: async (f, el) => { const m = P.models[el.dataset.i]; m.photo = await putBlob(f); m.sheet = null; },
+  outfitPhoto: async (f, el) => { let o = outfitFor(el.dataset.id); if (!o) { o = { id: uid(), modelId: el.dataset.id, desc: "", productId: "" }; P.outfits.push(o); } o.img = await putBlob(f); },
+  addRef: async (f) => { P.refs.push({ id: uid(), name: f.name, blob: await putBlob(f), shots: [] }); },
+  framePhoto: async (f, el) => { P.shots[el.dataset.i].startFrame = await putBlob(f); },
+};
+
+/* ---------- olay bağlama ---------- */
+document.addEventListener("click", e => {
+  const st = e.target.closest("[data-step]"); if (st) { step = st.dataset.step; localStorage.setItem("zm-step", step); render(); return; }
+  const a = e.target.closest("[data-act]"); if (a && ACTS[a.dataset.act]) { e.preventDefault(); ACTS[a.dataset.act](a); }
+});
+document.addEventListener("change", async e => {
+  const t = e.target;
+  if (t.dataset.file) { for (const f of t.files) await FILES[t.dataset.file](f, t); save(); render(); return; }
+  if (t.dataset.bind) { let v = t.type === "number" ? +t.value : t.value; setPath(P, t.dataset.bind, v); save();
+    if (/^(shots\.\d+\.(productId|move|claim|dur)|name|duration)$/.test(t.dataset.bind) || t.tagName === "SELECT") render(); return; }
+  if (t.dataset.check) { setPath(P, t.dataset.check, t.checked); save(); return; }
+  if (t.dataset.model !== undefined) { const s = P.shots[t.dataset.model]; s.modelIds = [...document.querySelectorAll(`[data-model="${t.dataset.model}"]:checked`)].map(x => x.value); save(); render(); return; }
+  if (t.dataset.set) { S[t.dataset.set] = t.value.trim().replace(/\/$/, ""); saveSettings(); checkConn(); return; }
+  if (t.dataset.rate) { S.rates[t.dataset.rate] = +t.value; saveSettings(); return; }
+  if (t.dataset.tplPath) { S.templates[t.dataset.tplPath].path = t.value.trim(); saveSettings(); return; }
+  if (t.dataset.tplBody) { try { S.templates[t.dataset.tplBody].body = JSON.parse(t.value); saveSettings(); t.style.borderColor = ""; } catch { t.style.borderColor = "var(--bad)"; toast("JSON hatalı"); } return; }
+  if (t.dataset.fmode !== undefined) { shotFrameSet(+t.dataset.fmode, "mode", t.value); render(); return; }
+  if (t.id === "projSel") { P = projects.find(p => p.id === t.value); localStorage.setItem("zm-last", P.id); render(); }
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.prompt !== undefined) { const s = P.shots[t.dataset.prompt]; s.prompt = t.value; s.promptEdited = true; save(); return; }
+  if (t.dataset.trim !== undefined) { const s = P.shots[t.dataset.trim]; s.trimIn = +t.value; $(`#trimv${t.dataset.trim}`).textContent = s.trimIn.toFixed(2) + " sn"; save(); return; }
+  if (t.dataset.fx !== undefined || t.dataset.fy !== undefined) { const i = +(t.dataset.fx ?? t.dataset.fy); shotFrameSet(i, t.dataset.fx !== undefined ? "ox" : "oy", +t.value);
+    const cv = document.querySelector(`[data-fprev="${i}"]`); const [W, H] = FORMATS[window.editFmt]; drawPrev(cv, P.shots[i], W, H); }
+});
+$("#newProj").onclick = async () => { const n = prompt("Proje adı", "Yeni reklam"); if (!n) return; const p = newProject(n); await DB.put("projects", p.id, p); projects.unshift(p); P = p; localStorage.setItem("zm-last", p.id); step = "proj"; render(); };
+
+async function checkConn() {
+  const el = $("#connState");
+  try { const j = await (await fetch(S.proxy + "/ping")).json(); el.className = "pill " + (j.key && S.token ? "on" : "err"); el.textContent = !j.key ? "anahtar eksik" : S.token ? "bağlı" : "uygulama anahtarı yok"; }
+  catch { el.className = "pill err"; el.textContent = "proxy yok"; }
+}
+
+/* sayfa yenilenince yarım kalan üretimleri takip etmeye devam et */
+function resumePending() {
+  P.shots.forEach((s, i) => (s.takes || []).forEach(take => {
+    if (!take.reqId || take.blob || take.status === "hata" || take._resuming) return; take._resuming = true;
+    waitResult(take.reqId, st => { take.status = st; }).then(async j => { take.url = resultURL(j); take.blob = await fetchToBlob(take.url); take.status = "hazır"; if (!s.chosen) s.chosen = take.id; })
+      .catch(e => { take.status = "hata"; take.error = e.message; }).finally(() => { delete take._resuming; save(); if (step === "prod") render(); });
+  }));
+}
+
+(async () => { await loadProjects(); if (!S.token) step = "conn"; render(); checkConn(); if (S.token) resumePending(); })();

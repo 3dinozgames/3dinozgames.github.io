@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZM Video — Reklam Stüdyosu</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark">ZM</span> Video <small>reklam stüdyosu</small></div>
+  <select id="projSel" title="Proje"></select>
+  <button id="newProj" class="ghost">+ Yeni proje</button>
+  <div class="grow"></div>
+  <span id="connState" class="pill">bağlantı yok</span>
+  <span id="costBadge" class="pill">$0.00</span>
+</header>
+<div class="layout">
+  <nav id="steps"></nav>
+  <main id="view"></main>
+</div>
+<div id="toast"></div>
+<script src="vendor/ffmpeg.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
