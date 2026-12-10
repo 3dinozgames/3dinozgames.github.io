@@ -271,7 +271,7 @@ function secBoard() { const w = W(); if (!w.shots.length && !(wzBusy && w.phase 
   const head = `<section id="sec-w2" class="stsec"><h2 class="sech">Storyboard</h2>`;
   if (!w.shots.length) return head + progressHTML() + (wzBusy ? `<div class="card planload">${drawLoader("Yönetmen sahneleri planlıyor…")}</div>` : `<div class="card"><div style="color:var(--bad);margin-bottom:8px">${esc(w.log[0].msg)}</div><button class="sm" data-act="wzReplan">Tekrar dene</button></div>`) + logDetails() + `</section>`;
   const ready = w.shots.every(s => s.frame) && !wzBusy; const e = est(); const weak = w.shots.filter(s => s.frame && s.frameScore != null && s.frameScore < 7).length; const videoPhase = w.stage === "video" || w.final;
-  return head + (w.phase === "frames" || w.phase === "plan" ? progressHTML() : "") + `<div class="row sbhead"><p class="sub sbsub" style="margin:0">Beğenmediğiniz sahneyi yeniden üretin ya da bir cümleyle değiştirin. Büyütmek için kareye tıklayın.</p><div class="grow"></div>${w.shots.some(x => x.frame) ? `<button class="sm ghost" data-act="sbPrint">Çıktı al</button>` : ""}</div>
+  return head + (w.phase === "frames" || w.phase === "plan" ? progressHTML() : "") + `<div class="row sbhead"><p class="sub sbsub" style="margin:0">Beğenmediğiniz sahneyi yeniden üretin ya da bir cümleyle değiştirin. Büyütmek için kareye tıklayın.</p><div class="grow"></div>${w.shots.some(x => x.frame) ? `<button class="sm ghost" data-act="sbPrint">Görsel olarak al</button>` : ""}</div>
   <div class="sbgrid" style="--ar:${(P.format || "9:16").replace(":", " / ")}">${w.shots.map((s, i) => `<div class="card sbcard ${s.frameScore != null && s.frameScore < 7 ? "weak" : ""}">
     <div class="sbimg" ${hfWz === i ? `data-wzdrop="${i}"` : ""}>${s.frame && hfWz !== i ? `<div class="sbacts"><button class="sbico" data-act="wzRegen" data-i="${i}" title="Yeniden üret" aria-label="Yeniden üret" ${wzBusy ? "disabled" : ""}>↻</button><label class="sbico" title="Kendi karemi yükle" aria-label="Kendi karemi yükle">⤒<input type="file" hidden accept="image/*" data-file="wzFrame" data-i="${i}"></label>${s.frameScore != null && s.frameScore < 7 ? `<button class="sbico hf" data-act="wzHF" data-i="${i}" title="Higgsfield'da Nano Banana Pro ile daha net üret" aria-label="Higgsfield'da daha net üret" ${wzBusy ? "disabled" : ""}>🍌</button>` : ""}</div>` : ""}${hfWz === i ? `<div class="hfmini">🍌 Higgsfield'da üretilen görseli<br><b>buraya sürükleyin</b><br>veya Cmd+V ile yapıştırın<br><label class="btn sm" style="margin-top:10px">Dosya seç<input type="file" hidden accept="image/*" data-file="wzFrame" data-i="${i}"></label><br><button class="sm ghost" data-act="wzHFclose" style="margin-top:8px">Vazgeç</button></div>`
       : s.frame ? `<img data-blob="${s.frame}" data-act="sbView" data-i="${i}" class="zoomable" title="Büyüt">` : wzBusy ? drawLoader(esc(s.status || "çiziliyor")) : `<div class="muted small" style="padding:20px;text-align:center">${esc(s.status)}</div>`}</div>
@@ -719,7 +719,7 @@ let lbIdx = null;
 async function lbOpen(i) { const all = W().shots; if (!all[i]?.frame) return; lbIdx = i;
   let ov = document.getElementById("lightbox"); if (!ov) { ov = document.createElement("div"); ov.id = "lightbox"; document.body.appendChild(ov); }
   const s = all[i]; const url = await blobURL(s.frame); const idxs = all.map((x, k) => x.frame ? k : -1).filter(k => k >= 0); const pos = idxs.indexOf(i);
-  ov.innerHTML = `<div class="lb-top"><span class="lb-count">${pos + 1} / ${idxs.length}</span><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div><button class="sm ghost" data-lb="print">Çıktı al</button><button class="sm ghost lb-x" data-lb="close" aria-label="Kapat">✕</button></div>
+  ov.innerHTML = `<div class="lb-top"><span class="lb-count">${pos + 1} / ${idxs.length}</span><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div><button class="sm ghost" data-lb="print">Görsel olarak al</button><button class="sm ghost lb-x" data-lb="close" aria-label="Kapat">✕</button></div>
     <div class="lb-main"><button class="lb-nav" data-lb="prev" aria-label="Önceki" ${pos <= 0 ? "disabled" : ""}>‹</button><img src="${url}" alt="${esc(s.title)}"><button class="lb-nav" data-lb="next" aria-label="Sonraki" ${pos >= idxs.length - 1 ? "disabled" : ""}>›</button></div>
     <div class="lb-cap"><span class="tag">${s.dur} sn</span><span>${MOVES[s.move] || ""}</span>${s.claim ? `<span class="tag ok">${esc(s.claim)}</span>` : ""}${s.desc ? `<span class="lb-desc">${esc(s.desc)}</span>` : ""}</div>
     <div class="lb-strip">${(await Promise.all(idxs.map(async k => `<img data-lb="go" data-k="${k}" class="${k === i ? "on" : ""}" src="${await blobURL(all[k].frame)}">`))).join("")}</div>`;
@@ -734,16 +734,45 @@ let lbTouch = null; document.addEventListener("touchstart", e => { if (lbIdx != 
 document.addEventListener("touchend", e => { if (lbIdx == null || lbTouch == null) return; const dx = e.changedTouches[0].clientX - lbTouch; if (Math.abs(dx) > 50) lbStep(dx < 0 ? 1 : -1); lbTouch = null; });
 
 /* ---------- storyboard çıktısı: sayfa başına en çok 10 kare (5 + 5), açıklamalı ---------- */
-async function printBoard() { const w = W(); const shots = w.shots.map((s, i) => ({ ...s, n: i + 1 })).filter(s => s.frame); if (!shots.length) return;
-  const urls = await Promise.all(shots.map(s => blobURL(s.frame))); const ar = (P.format || "9:16").replace(":", " / ");
-  const pages = []; for (let k = 0; k < shots.length; k += 10) pages.push(shots.slice(k, k + 10).map((s, j) => [s, urls[k + j]]));
-  const total = shots.reduce((a, s) => a + (+s.dur || 0), 0).toFixed(1); const date = new Date().toLocaleDateString("tr", { day: "numeric", month: "long", year: "numeric" });
-  let el = document.getElementById("printSheet"); if (!el) { el = document.createElement("div"); el.id = "printSheet"; document.body.appendChild(el); }
-  el.innerHTML = pages.map((pg, pi) => `<section class="ps-page"><header class="ps-head"><img src="logo-trim.png" class="ps-logo" alt=""><div><div class="ps-title">${esc(P.name || "Storyboard")}</div><div class="ps-meta">${esc([P.brand, P.platform ? PLATFORMS[P.platform]?.name : "", P.format, `${P.duration} sn`].filter(Boolean).join(" · "))} · ${shots.length} sahne (${total} sn) · ${date}</div></div><div class="ps-page-n">Sayfa ${pi + 1} / ${pages.length}</div></header>
-    <div class="ps-grid">${pg.map(([s, u]) => `<figure class="ps-cell"><div class="ps-img" style="aspect-ratio:${ar}"><img src="${u}" alt=""></div><figcaption><div class="ps-row"><span class="ps-n">${String(s.n).padStart(2, "0")}</span><b>${esc(s.title)}</b></div>
-      <div class="ps-info">${s.dur} sn · ${esc(MOVES[s.move] || "")}</div>${s.claim ? `<div class="ps-claim">Rozet: ${esc(s.claim)}</div>` : ""}${s.desc ? `<p>${esc(s.desc)}</p>` : ""}</figcaption></figure>`).join("")}</div>
-    ${pi === 0 && (W().brief || "").trim() ? `<footer class="ps-foot"><b>Tarif:</b> ${esc(W().brief.trim().slice(0, 400))}</footer>` : ""}</section>`).join("");
-  await Promise.all([...el.querySelectorAll("img")].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
-  document.body.classList.add("printing"); const done = () => { document.body.classList.remove("printing"); window.removeEventListener("afterprint", done); }; window.addEventListener("afterprint", done);
-  setTimeout(() => window.print(), 50); }
 Object.assign(ACTS, { sbView: el => lbOpen(+el.dataset.i), sbPrint: () => printBoard() });
+
+/* ---------- storyboard görseli: siyah zemin, sayfa başına 5+5 kare; ekranda gösterilir, sağ tıkla kaydedilir ---------- */
+function wrapText(x, text, maxW, maxLines) { const words = String(text || "").split(/\s+/).filter(Boolean); const lines = []; let cur = "";
+  for (const w of words) { const t = cur ? cur + " " + w : w; if (x.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; if (lines.length === maxLines) break; } else cur = t; }
+  if (lines.length < maxLines && cur) lines.push(cur); else if (lines.length === maxLines && cur && words.join(" ") !== lines.join(" ")) lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, "") + "…"; return lines; }
+async function renderSheet(items, pageNo, pages) {
+  try { await document.fonts.load('700 30px "Space Grotesk"'); await document.fonts.load('400 22px Inter'); await document.fonts.load('600 22px Inter'); } catch { }
+  const [fw, fh] = FORMATS[P.format] || [1080, 1920]; const W0 = 2400, pad = 70, gap = 34, cols = 5; const cw = (W0 - pad * 2 - gap * (cols - 1)) / cols; const ih = cw * fh / fw;
+  const textH = 250, rows = Math.ceil(items.length / cols), head = 190; const H0 = Math.round(head + rows * (ih + textH) + (rows - 1) * gap + pad);
+  const c = document.createElement("canvas"); c.width = W0; c.height = H0; const x = c.getContext("2d");
+  x.fillStyle = "#0B0B0B"; x.fillRect(0, 0, W0, H0);
+  const logo = await new Promise(r => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = "logo-trim.png"; });
+  if (logo) x.drawImage(logo, pad, 52, 74 * logo.width / logo.height, 74);
+  const lx = pad + (logo ? 74 * logo.width / logo.height + 30 : 0);
+  x.fillStyle = "#F7F7F8"; x.font = '700 44px "Space Grotesk", Inter, sans-serif'; x.textBaseline = "alphabetic"; x.fillText((P.name || "Storyboard").toUpperCase(), lx, 96);
+  const total = W().shots.reduce((a, s) => a + (+s.dur || 0), 0).toFixed(1);
+  x.fillStyle = "rgba(255,255,255,.55)"; x.font = '400 24px Inter, sans-serif';
+  x.fillText([P.brand, P.platform ? PLATFORMS[P.platform]?.name : "", P.format, `${W().shots.length} sahne · ${total} sn`, new Date().toLocaleDateString("tr", { day: "numeric", month: "long", year: "numeric" })].filter(Boolean).join("  ·  "), lx, 134);
+  if (pages > 1) { x.textAlign = "right"; x.fillText(`${pageNo} / ${pages}`, W0 - pad, 96); x.textAlign = "left"; }
+  x.fillStyle = "#D1FE17"; x.fillRect(pad, head - 26, W0 - pad * 2, 3);
+  for (const [k, s] of items.entries()) { const col = k % cols, row = Math.floor(k / cols); const cx = pad + col * (cw + gap), cy = head + row * (ih + textH + gap);
+    const im = await loadImg(s.frame); x.save(); const r = 16; x.beginPath(); x.roundRect ? x.roundRect(cx, cy, cw, ih, r) : x.rect(cx, cy, cw, ih); x.clip();
+    x.fillStyle = "#1A1A1A"; x.fillRect(cx, cy, cw, ih);
+    if (im) { const sc = Math.min(cw / im.width, ih / im.height); const dw = im.width * sc, dh = im.height * sc; x.drawImage(im, cx + (cw - dw) / 2, cy + (ih - dh) / 2, dw, dh); }
+    x.restore();
+    let ty = cy + ih + 44; x.fillStyle = "#D1FE17"; x.font = '700 30px "Space Grotesk", Inter, sans-serif'; x.fillText(`${s.n}. PLAN`, cx, ty);
+    x.textAlign = "right"; x.font = '600 22px Inter, sans-serif'; x.fillText(`${s.dur} sn`, cx + cw, ty); x.textAlign = "left";
+    ty += 38; x.fillStyle = "#F7F7F8"; x.font = '600 25px Inter, sans-serif'; for (const l of wrapText(x, s.title, cw, 2)) { x.fillText(l, cx, ty); ty += 32; }
+    x.font = '400 21px Inter, sans-serif'; x.fillStyle = "#F7F7F8";
+    const meta = [MOVES[s.move] || "", s.claim ? `Rozet: ${s.claim}` : ""].filter(Boolean).join(" · "); if (meta) { for (const l of wrapText(x, meta, cw, 1)) { x.fillText(l, cx, ty); ty += 30; } }
+    if (s.desc) for (const l of wrapText(x, s.desc, cw, 3)) { x.fillText(l, cx, ty); ty += 28; } }
+  return await new Promise(r => c.toBlob(r, "image/png")); }
+async function printBoard() { const shots = W().shots.map((s, i) => ({ ...s, n: i + 1 })).filter(s => s.frame); if (!shots.length) return;
+  let ov = document.getElementById("sheetView"); if (!ov) { ov = document.createElement("div"); ov.id = "sheetView"; document.body.appendChild(ov); }
+  ov.innerHTML = `<div class="lb-top"><b>Storyboard görseli</b><div class="grow"></div><button class="sm ghost" data-sv="close" aria-label="Kapat">✕</button></div><div class="sv-body"><div class="drawload">${drawLoader("Görsel hazırlanıyor…")}</div></div>`; ov.classList.add("on");
+  const pages = []; for (let k = 0; k < shots.length; k += 10) pages.push(shots.slice(k, k + 10));
+  const urls = []; for (const [i, pg] of pages.entries()) urls.push(URL.createObjectURL(await renderSheet(pg, i + 1, pages.length)));
+  const base = (P.name || "storyboard").replace(/[^\p{L}\p{N}_-]+/gu, "-");
+  ov.querySelector(".sv-body").innerHTML = `<div class="small muted" style="margin-bottom:10px">Görsele sağ tıklayıp "Resmi farklı kaydet" ile kaydedebilir ya da İndir'e basabilirsiniz.</div>` + urls.map((u, i) => `<div class="sv-page"><img src="${u}" alt="Storyboard ${i + 1}"><a class="btn sm" href="${u}" download="${base}_storyboard${pages.length > 1 ? "_" + (i + 1) : ""}.png">İndir${pages.length > 1 ? ` (${i + 1}/${pages.length})` : ""}</a></div>`).join(""); }
+document.addEventListener("click", e => { const t = e.target.closest("[data-sv]"); if (t?.dataset.sv === "close") document.getElementById("sheetView")?.classList.remove("on"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("sheetView")?.classList.remove("on"); });

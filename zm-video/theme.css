@@ -240,3 +240,14 @@ img.zoomable{cursor:zoom-in;transition:transform .2s}.sbimg:hover img.zoomable{t
 #sec-w2 .sbgrid{grid-template-columns:repeat(auto-fill,minmax(180px,240px));justify-content:start}
 #sec-w2 .sbimg{aspect-ratio:var(--ar,9 / 16);height:min(27vh,270px);width:auto;max-width:100%;margin:0 auto;background:#0E0E0E}
 #sec-w2 .sbimg img{object-fit:contain;width:100%;height:100%}
+/* dikey kareler kesilmesin: oranı koru */
+#sec-w2 .sbimg{height:min(36vh,330px);aspect-ratio:var(--ar);width:auto;max-width:100%;margin:0 auto;background:#1A1A1A}
+#sec-w2 .sbimg img{object-fit:contain;width:100%;height:100%}
+#sec-w2 .sbgrid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+/* storyboard görsel çıktısı */
+#sheetView{position:fixed;inset:0;z-index:61;background:rgba(5,5,5,.96);display:none;flex-direction:column;padding:14px 20px;gap:10px}
+#sheetView.on{display:flex}
+.sv-body{flex:1;overflow:auto;text-align:center}.sv-body .drawload{height:60vh}
+.sv-page{margin:0 auto 24px;max-width:1400px}.sv-page img{width:100%;border-radius:12px;border:1px solid var(--line);display:block;margin-bottom:10px}
+#sec-w2 .sbimg{height:min(30vh,290px)}
+#sec-w2 .sbimg{height:min(28vh,270px)}
