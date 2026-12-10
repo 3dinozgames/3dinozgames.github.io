@@ -320,3 +320,7 @@ button.mainon{background:var(--or);color:#0B0B0B;border-color:var(--or)}
 .moodgrid .sthumb img{width:84px;height:84px;object-fit:cover;background:#1a1a1a}
 .moodadd{width:84px!important;height:84px!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px!important;color:var(--mut)!important}
 .moodadd b{font-size:22px;color:var(--or)}
+.moodbtn{margin-top:14px;width:100%;min-height:64px;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;font-family:var(--disp);font-weight:700;font-size:17px;letter-spacing:.01em;text-transform:none;background:#161616!important;color:#F7F7F8!important;border:1.5px dashed var(--or)!important;border-radius:14px}
+.moodbtn:hover{background:#D1FE1712!important}
+.moodbtn .mbi{font-size:22px}
+.moodbtn small{width:100%;margin-top:-6px;font:500 12px var(--sans);color:var(--mut);text-align:center}

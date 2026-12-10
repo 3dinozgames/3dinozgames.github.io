@@ -883,7 +883,7 @@ document.addEventListener("input", e => { if (e.target.id !== "wzBrief" || step 
 /* ---------- fikri görsellerle destekleme (moodboard) ---------- */
 let moodOpen = false;
 function moodHTML() { const w = W(); const m = w.mood || [];
-  if (!moodOpen && !m.length) return `<button class="sm ghost moodbtn" data-act="moodOpen">🖼 Fikrimi görsellerle desteklemek istiyorum</button>`;
+  if (!moodOpen && !m.length) return `<button class="moodbtn" data-act="moodOpen"><span class="mbi">🖼</span>Fikrimi görsellerle desteklemek istiyorum<small>Sürükle-bırak · çoklu seçim · Cmd+V</small></button>`;
   return `<div class="moodbox" data-mooddrop="1"><div class="row" style="margin-bottom:8px"><b style="font-size:14px">Fikrinizi anlatan görseller</b><span class="small muted">— renk, ışık, mekân, kadraj, hava… (ürünün kendisi değil)</span><div class="grow"></div>${m.length ? "" : `<button class="sm ghost" data-act="moodClose">Kapat</button>`}</div>
     <div class="moodgrid">${m.map((b, j) => `<div class="sthumb"><img data-blob="${b}"><a data-act="moodRm" data-j="${j}" title="Kaldır">×</a></div>`).join("")}
       <label class="addph moodadd"><b>+</b><span>Görsel ekle</span><input type="file" hidden multiple accept="image/*" data-file="moodImg"></label></div>
