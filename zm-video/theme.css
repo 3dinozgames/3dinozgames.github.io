@@ -258,3 +258,15 @@ img.zoomable{cursor:zoom-in;transition:transform .2s}.sbimg:hover img.zoomable{t
 .finalwrap{grid-template-columns:auto 1fr;align-items:start}
 .finalvid{max-height:calc(100vh - 210px);max-width:min(100%,640px);width:auto;height:auto;object-fit:contain;background:#000;display:block}
 .redobox textarea{width:100%;font-size:13px;resize:vertical}
+/* giriş ve kullanıcılar */
+#loginOv,#usersOv{position:fixed;inset:0;z-index:80;background:radial-gradient(1200px 600px at 50% -10%,rgba(209,254,23,.08),transparent),#0B0B0B;display:grid;place-items:center;padding:20px}
+#usersOv{background:rgba(5,5,5,.9)}
+.logincard{width:min(400px,92vw);background:var(--card,#141414);border:1px solid var(--line);border-radius:20px;padding:28px}
+.logincard h2{font-family:var(--disp);text-transform:uppercase;letter-spacing:.02em;margin:14px 0 4px}
+.logincard label{display:block;margin-top:12px}
+.loginlogo{height:56px}
+.urow{padding:8px 0;border-bottom:1px solid var(--line);gap:8px}
+#userMenu{background:#161616;border:1px solid var(--line);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:4px;min-width:170px}
+#userMenu button{text-align:left;justify-content:flex-start}
+#cloudState:empty{display:none}
+.logincard input{width:100%;box-sizing:border-box}

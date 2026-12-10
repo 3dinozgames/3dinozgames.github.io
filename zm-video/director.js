@@ -8,7 +8,7 @@ const MAX_FRAME_TRIES = 3, MAX_VIDEO_TRIES = 2;
 
 /* ---------- Claude çağrısı ---------- */
 async function claude(content, { system, maxTokens = 3000 } = {}) {
-  const r = await fetch(S.proxy + "/claude", { method: "POST", headers: { "x-app-token": S.token, "content-type": "application/json" },
+  const r = await fetch(S.proxy + "/claude", { method: "POST", headers: { ...AH(), "content-type": "application/json" },
     body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: maxTokens, system, messages: [{ role: "user", content }] }) });
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = {}; }
   if (!r.ok) { const m = j?.error?.message || j?.error || t; if (/ANTHROPIC_API_KEY/.test(m)) throw new Error("Claude API anahtarı henüz eklenmemiş (Supabase → ANTHROPIC_API_KEY)."); throw new Error("Claude: " + String(m).slice(0, 200)); }
@@ -323,7 +323,7 @@ async function wzSetFrame(i, file) { if (!file || !file.type.startsWith("image/"
   s.prevFrame = s.frame || s.prevFrame; s.frame = await putBlob(file); s.frameScore = null; s.frameIssues = ""; s.video = null; s.vtries = 0; s.frameSource = hfWz === i ? "Higgsfield · Nano Banana" : "yüklendi"; hfWz = null; w.stage = "board"; w.final = null; save(); render(); toast(`Sahne ${i + 1} karesi değiştirildi`); }
 const scrollTo = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
 Object.assign(ACTS, {
-  wzPlan: async () => { const w = W(); w.brief = $("#wzBrief").value; save(); if (missingList().length) return; if (!S.token) return askKey(); askNotify();
+  wzPlan: async () => { const w = W(); w.brief = $("#wzBrief").value; save(); if (missingList().length) return; if (!AUTH()) return askKey(); askNotify();
     if (w.shots.length && !confirm("Mevcut storyboard ve video silinip yeniden planlansın mı?")) return; w.shots = []; w.final = null; w.stage = "brief"; runBoard(); render(); scrollTo("sec-w2"); },
   wzReplan: () => { W().shots = []; W().final = null; save(); runBoard(); render(); scrollTo("sec-w2"); },
   wzRevise: el => { const i = +el.dataset.i; const note = document.querySelector(`[data-wznote="${i}"]`).value.trim(); if (!note) { toast("Önce ne değişsin yazın, ör. 'daha yakın çek'."); return; } regenFrame(i, note); },
@@ -357,7 +357,7 @@ Object.assign(ACTS, {
     const m = { id: uid(), libId: x.id, name: x.name, desc: x.desc, photo: null, sheet: null, libUrl: x.url }; P.models.push(m); P.useModels = true; save(); render();
     try { m.sheet = await fetchToBlob(x.url); save(); } catch { } },
   fromDemo: async el => { const src = projects.find(p => p.id === el.dataset.id); const c = structuredClone(src); Object.assign(c, { id: "p_" + uid(), name: "Yeni reklam", isDemo: false, demoVersion: undefined, created: Date.now(), updated: Date.now(), shots: [], exports: [], costs: [], boardApproved: false,
-      wz: { stage: "brief", brief: src.wz?.brief || "", shots: [], log: [] } }); await DB.put("projects", c.id, c); projects.unshift(c); P = c; localStorage.setItem("zm-last", c.id); step = "w1"; render(); toast("Örnekten yeni proje oluşturuldu — ürünü ve tarifi kendi reklamınıza göre değiştirin."); },
+      wz: { stage: "brief", brief: src.wz?.brief || "", shots: [], log: [] } }); c.owner = Cloud.uid() || undefined; await DB.put("projects", c.id, c); Cloud.queue(c); projects.unshift(c); P = c; localStorage.setItem("zm-last", c.id); step = "w1"; render(); toast("Örnekten yeni proje oluşturuldu — ürünü ve tarifi kendi reklamınıza göre değiştirin."); },
 });
 Object.assign(FILES, {
   wzRef: async f => { await addRef(f); },
@@ -386,7 +386,7 @@ document.addEventListener("error", e => { const v = e.target; if (v.tagName !== 
         p.wz = { stage: "video", brief: "Lumberjack Flake Hi kış botu için Instagram Reels reklamı. Karlı çam ormanı, altın saat ışığı. Su geçirmezlik ve soft shell kumaş öne çıksın; premium ve sakin bir hava.", log: [],
           shots: p.shots.map((s, i) => ({ id: s.id, title: ["Karlı kütükte bot", "Etrafında dönüş", "Bağcık ve logo detayı", "Kara basış"][i] || `Sahne ${i + 1}`, dur: s.dur, move: s.move, productId: s.productId, people: [], claim: s.claim,
             framePrompt: s.action, motionPrompt: s.action, frame: s.startFrame, video: s.takes?.[0]?.blob, videoLen: s.takes?.[0]?.len, trimIn: s.trimIn, videoChecked: true, status: "video hazır" })) }; }
-      if (ch) DB.put("projects", p.id, p); } };
+      if (ch) { DB.put("projects", p.id, p); if (!p.isDemo && p.owner) Cloud.queue(p); } } };
   const iv = setInterval(() => { if (typeof projects !== "undefined" && projects.length) { fill(); clearInterval(iv); render(); } }, 400);
 })();
 /* eski adım adları tek sayfaya yönlenir; menüdeki adımlar sayfadaki bölüme kaydırır */
@@ -443,11 +443,11 @@ function slotEditor(m, o, k) { const sl = slotOf(o, k); const t = SLOTS.find(x =
 async function slotAddBlob(mid, k, blobId, title) { const o = ensureOutfit(byId(P.models, mid)); const sl = slotOf(o, k); sl.imgs.push(blobId); if (title && !sl.title) sl.title = title; outfitChanged(o); save(); render(); }
 async function toJpeg(blob) { if (/jpeg|png/.test(blob.type)) return blob;
   try { const bm = await createImageBitmap(blob); const c = document.createElement("canvas"); c.width = bm.width; c.height = bm.height; c.getContext("2d").drawImage(bm, 0, 0); return await new Promise(r => c.toBlob(r, "image/jpeg", 0.92)); } catch { return blob; } }
-async function grab(url, referer) { const r = await fetch(S.proxy + "/grab", { method: "POST", headers: { "x-app-token": S.token, "content-type": "application/json" }, body: JSON.stringify({ url, referer: referer || "" }) });
+async function grab(url, referer) { const r = await fetch(S.proxy + "/grab", { method: "POST", headers: { ...AH(), "content-type": "application/json" }, body: JSON.stringify({ url, referer: referer || "" }) });
   const ct = r.headers.get("content-type") || ""; if (ct.startsWith("image/")) return { blob: await toJpeg(await r.blob()) };
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Link açılamadı"); return j; }
 async function slotFromUrl(mid, k, url) {
-  url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; } if (!S.token) return askKey();
+  url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; } if (!AUTH()) return askKey();
   slotBusy = "url"; render(); const o = ensureOutfit(byId(P.models, mid)); const sl = slotOf(o, k);
   try { const r = await fetchFromLink(url); for (const bl of r.blobs) sl.imgs.push(await putBlob(await toJpeg(bl)));
     if (r.title && !sl.title) sl.title = r.title; if (r.description && !sl.desc) sl.desc = r.description; sl.link = url; outfitChanged(o); save();
@@ -462,7 +462,7 @@ Object.assign(ACTS, {
   slotRm: el => { const o = ensureOutfit(byId(P.models, el.dataset.m)); slotOf(o, el.dataset.k).imgs.splice(+el.dataset.j, 1); outfitChanged(o); save(); render(); },
   slotClear: el => { const o = ensureOutfit(byId(P.models, el.dataset.m)); o.slots[el.dataset.k] = { imgs: [], desc: "", productId: "", title: "" }; outfitChanged(o); save(); render(); },
   slotUrl: el => slotFromUrl(el.dataset.m, el.dataset.k, $("#slotUrl")?.value),
-  dressNow: async el => { const m = byId(P.models, el.dataset.m); const o = ensureOutfit(m); if (!S.token) return askKey(); slotBusy = m.id; render();
+  dressNow: async el => { const m = byId(P.models, el.dataset.m); const o = ensureOutfit(m); if (!AUTH()) return askKey(); slotBusy = m.id; render();
     try { if (!m.sheet && !m.photo && m.libUrl) m.sheet = await fetchToBlob(m.libUrl); if (!m.sheet && !m.photo) throw new Error("Önce mankenin fotoğrafı olmalı (ya da hazır manken seçin)."); await makeOutfit(m, o); }
     catch (e) { toast(e.message, 7000); } finally { slotBusy = null; save(); render(); } },
 });
@@ -569,7 +569,7 @@ VIEWS.w3 = () => { const v = secVideo(); return stepHead("Video", "") + (v ? v.r
 
 Object.assign(ACTS, {
   qset: el => { const q = Q(); q[el.dataset.k] = el.dataset.v === "1"; if (el.dataset.k === "models") { P.useModels = q.models; if (!q.models) unapprove(); } save(); render(); },
-  wzPlan2: () => { const w = W(); if (!prodDone()) return; if (!S.token) return askKey(); askNotify(); if (w.shots.length && !confirm("Mevcut storyboard ve video silinip yeniden planlansın mı?")) return; w.shots = []; w.final = null; w.stage = "brief"; runBoard(); render(); },
+  wzPlan2: () => { const w = W(); if (!prodDone()) return; if (!AUTH()) return askKey(); askNotify(); if (w.shots.length && !confirm("Mevcut storyboard ve video silinip yeniden planlansın mı?")) return; w.shots = []; w.final = null; w.stage = "brief"; runBoard(); render(); },
   wzReplan2: () => { if (!confirm("Storyboard baştan planlansın mı? Mevcut kareler silinir.")) return; const w = W(); w.shots = []; w.final = null; w.stage = "brief"; save(); runBoard(); render(); },
   wzEx: el => { const t = $("#wzBrief"); const ex = EX_BRIEFS[+el.dataset.i][1]; if (t.value.trim() && !confirm("Yazdığınız tarif örnekle değiştirilsin mi?")) return; t.value = ex; W().brief = ex; save(); render(); },
   setPlace: el => { const it = PLATFORMS[el.dataset.p].items.find(x => x[0] === el.dataset.i); P.platform = el.dataset.p; P.placement = it[0]; P.format = it[2]; if (!P.q?.durSet) P.duration = it[3]; save(); render(); },
@@ -619,7 +619,7 @@ async function fetchFromLink(url) {
   for (const u of (j.images || []).slice(0, 10)) { if (blobs.length >= 6) break; try { const g = await grab(u, url); if (g.blob && g.blob.size > 3000) blobs.push(g.blob); else failed++; } catch { failed++; } }
   return { title: (j.title || "").replace(/\s*[|\-–]\s*[^|\-–]*$/, "").trim() || j.title || "", description: j.description || "", blobs, found: (j.images || []).length, failed };
 }
-async function prodFromLink(i, url) { url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; } if (!S.token) return askKey();
+async function prodFromLink(i, url) { url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; } if (!AUTH()) return askKey();
   prodBusy = i; render(); const p = P.products[i];
   try { let j = await grab(url); let added = 0;
     if (j.blob) { p.imgs ||= []; p.imgs.push(await putBlob(j.blob)); added = 1; }
