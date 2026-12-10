@@ -419,14 +419,14 @@ function slotEditor(m, o, k) { const sl = slotOf(o, k); const t = SLOTS.find(x =
     <label>Kısa tarif <span class="muted">(isteğe bağlı)</span></label><input type="text" data-bind="outfits.${P.outfits.indexOf(o)}.slots.${k}.desc" value="${esc(sl.desc || "")}" placeholder="ör. siyah deri ceket, dar kesim">
   </div>`; }
 async function slotAddBlob(mid, k, blobId, title) { const o = ensureOutfit(byId(P.models, mid)); const sl = slotOf(o, k); sl.imgs.push(blobId); if (title && !sl.title) sl.title = title; outfitChanged(o); save(); render(); }
-async function grab(url) { const r = await fetch(S.proxy + "/grab", { method: "POST", headers: { "x-app-token": S.token, "content-type": "application/json" }, body: JSON.stringify({ url }) });
+async function grab(url, referer) { const r = await fetch(S.proxy + "/grab", { method: "POST", headers: { "x-app-token": S.token, "content-type": "application/json" }, body: JSON.stringify({ url, referer: referer || "" }) });
   const ct = r.headers.get("content-type") || ""; if (ct.startsWith("image/")) return { blob: await r.blob() };
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Link açılamadı"); return j; }
 async function slotFromUrl(mid, k, url) {
   url = (url || "").trim(); if (!/^https?:\/\//i.test(url)) { toast("Geçerli bir link yapıştırın (https://…)"); return; }
   slotBusy = "url"; render();
   try { let j = await grab(url); let title = "";
-    if (!j.blob) { title = j.title || ""; if (!j.images?.length) throw new Error("Bu sayfadan ürün görseli alınamadı (site engelliyor olabilir)."); j = await grab(j.images[0]); if (!j.blob) throw new Error("Görsel indirilemedi."); }
+    if (!j.blob) { title = j.title || ""; if (!j.images?.length) throw new Error("Bu sayfadan ürün görseli alınamadı (site engelliyor olabilir)."); j = await grab(j.images[0], url); if (!j.blob) throw new Error("Görsel indirilemedi."); }
     await slotAddBlob(mid, k, await putBlob(j.blob), title); toast(title ? `Eklendi: ${title}` : "Görsel eklendi"); }
   catch (e) { toast(e.message + " Görseli kopyalayıp burada Cmd+V yapabilirsiniz.", 8000); }
   finally { slotBusy = null; render(); } }
@@ -590,10 +590,11 @@ async function prodFromLink(i, url) { url = (url || "").trim(); if (!/^https?:\/
   try { let j = await grab(url); let added = 0;
     if (j.blob) { p.imgs ||= []; p.imgs.push(await putBlob(j.blob)); added = 1; }
     else { if (j.title && !p.name) p.name = j.title.replace(/\s*[|\-–].*$/, "").trim() || j.title; p.link = url;
-      for (const u of (j.images || []).slice(0, 6)) { try { const g = await grab(u); if (g.blob && g.blob.size > 3000) { p.imgs ||= []; p.imgs.push(await putBlob(g.blob)); added++; } } catch { } }
+      let failed = 0; for (const u of (j.images || []).slice(0, 10)) { if (added >= 6) break; try { const g = await grab(u, url); if (g.blob && g.blob.size > 3000) { p.imgs ||= []; p.imgs.push(await putBlob(g.blob)); added++; } else failed++; } catch { failed++; } }
+      p._grabInfo = { found: (j.images || []).length, failed };
       if (!added && !j.title) throw new Error("Bu sayfadan ürün bilgisi alınamadı (site engelliyor olabilir)."); }
     p.img = p.imgs?.[0] || null; p.cutout = null; save();
-    toast(added ? `${added} fotoğraf${j.title ? " ve ürün adı" : ""} eklendi` : "Ürün adı alındı ama fotoğraf alınamadı — fotoğrafları yükleyin ya da kopyalayıp Cmd+V yapın.", 6000); }
+    toast(added ? `${added} fotoğraf${j.title ? " ve ürün adı" : ""} eklendi` : (p._grabInfo?.found ? `Ürün adı alındı; sayfada ${p._grabInfo.found} görsel bulundu ama site indirilmesine izin vermedi.` : "Ürün adı alındı ama sayfada ürün fotoğrafı bulunamadı (site fotoğrafları sonradan yüklüyor olabilir).") + " Fotoğrafa sağ tıklayıp 'Resmi Kopyala' deyin ve burada Cmd+V yapın.", 6000); }
   catch (e) { toast(e.message + " Fotoğrafları kendiniz yükleyebilir ya da kopyalayıp Cmd+V yapabilirsiniz.", 8000); }
   finally { prodBusy = null; render(); } }
 Object.assign(ACTS, {
