@@ -261,7 +261,7 @@ function paintOverlay(x, W, H, { claim, end } = {}, logo, logo2) {
     if (logo2) { let lw = W * 0.3, lh = lw * logo2.height / logo2.width; if (lh > H * 0.1) { lh = H * 0.1; lw = lh * logo2.width / logo2.height; } x.drawImage(logo2, (W - lw) / 2, y, lw, lh); y += lh + 20 * u; }
     if (P.endText) { x.fillStyle = "#fff"; x.font = `700 ${Math.round(52 * u)}px Inter, Arial, sans-serif`; x.textAlign = "center"; wrap(x, P.endText, W * 0.8).forEach((ln, i) => x.fillText(ln, W / 2, y + 60 * u + i * 64 * u)); }
   } else if (logo && (P.logoPos || "tr") !== "none") {
-    const pos = P.logoPos || "tr"; let lw = W * (P.logoSize || 20) / 100, lh = lw * logo.height / logo.width; if (lh > H * 0.12) { lh = H * 0.12; lw = lh * logo.width / logo.height; }
+    const pos = P.logoPos || "tr"; let lw = W * (P.logoSize || 22) / 100, lh = lw * logo.height / logo.width; if (lh > H * 0.12) { lh = H * 0.12; lw = lh * logo.width / logo.height; }
     const lx = pos[1] === "r" ? W - lw - side : side, ly = pos[0] === "t" ? top : bottomSafe - lh;
     x.globalAlpha = (P.logoOpacity ?? 100) / 100; x.drawImage(logo, lx, ly, lw, lh); x.globalAlpha = 1; }
   if (claim) {
@@ -330,7 +330,7 @@ function renderTop() {
 }
 function render() { if ((step === "models" || step === "outfits") && !P.useModels) step = "proj"; renderTop(); const v = $("#view"); v.innerHTML = VIEWS[step](); hydrate(v); afterRender[step]?.(); }
 
-const fileBtn = (act, label, accept = "image/*", extra = "", multiple = false) => `<label class="row" style="display:inline-flex;margin:0"><span style="background:var(--or);border:1.5px solid var(--or);border-radius:8px;padding:7px 12px;cursor:pointer;color:#fff;font-weight:600">${label}</span><input type="file" hidden accept="${accept}" data-file="${act}" ${extra} ${multiple ? "multiple" : ""}></label>`;
+const fileBtn = (act, label, accept = "image/*", extra = "", multiple = false) => `<label class="row" style="display:inline-flex;margin:0"><span class="btn">${label}</span><input type="file" hidden accept="${accept}" data-file="${act}" ${extra} ${multiple ? "multiple" : ""}></label>`;
 const img = (id, cls = "thumb") => id ? `<img class="${cls}" data-blob="${id}">` : `<div class="${cls}" style="display:grid;place-items:center;color:var(--mut)">görsel yok</div>`;
 const inp = (path, val, ph = "", type = "text") => `<input type="${type}" data-bind="${path}" value="${esc(val)}" placeholder="${esc(ph)}">`;
 const area = (path, val, ph = "") => `<textarea data-bind="${path}" placeholder="${esc(ph)}">${esc(val)}</textarea>`;
@@ -339,50 +339,51 @@ const sel = (path, val, opts) => `<select data-bind="${path}">${Object.entries(o
 
 const VIEWS = {
   proj: () => `
-    <h1>Proje</h1><p class="sub">Formatı, süreyi, marka öğelerini ve genel sahne tarifini belirleyin.</p>
-    <div class="card"><div class="grid">
+    <h1>Proje</h1><p class="sub">Reklamın temel bilgileri. Yukarıdan aşağı doldurun.</p>
+    <div class="card"><h2 class="ct"><span class="no">1</span>Temel bilgiler</h2><div class="grid">
       <div><label>Proje adı</label>${inp("name", P.name)}</div>
-      <div><label>Marka</label>${inp("brand", P.brand, "ör. Instreet × Lumberjack")}</div>
-      <div><label>Hedef süre (sn)</label>${inp("duration", P.duration, "", "number")}</div>
-      <div><label>Ana format (üretim)</label><div class="fmt">${Object.keys(FORMATS).map(f => `<button data-act="fmt" data-f="${f}" class="${P.format === f ? "on" : ""}">${f}</button>`).join("")}</div></div></div>
-      <label>Mekân / atmosfer (İngilizce yazarsanız daha iyi sonuç verir)</label>${area("setting", P.setting, "ör. snowy pine forest at golden hour, light snowfall, wooden logs, shallow stream")}
-      <label>Görsel stil</label>${inp("style", P.style)}
+      <div><label>Marka</label>${inp("brand", P.brand, "ör. Lumberjack")}</div>
+      <div><label>Video süresi (saniye)</label>${inp("duration", P.duration, "", "number")}</div></div>
+      <label>Video boyutu</label><div class="choice">${[["9:16", "Dikey", "Reels · TikTok · Story"], ["1:1", "Kare", "Akış gönderisi"], ["4:5", "Dikey akış", "Instagram akış"], ["16:9", "Yatay", "YouTube · web"]].map(([f, t, d]) => `<button data-act="fmt" data-f="${f}" class="${P.format === f ? "on" : ""}"><span class="ratio" style="aspect-ratio:${f.replace(":", "/")}"></span><b>${t}</b><small>${f} · ${d}</small></button>`).join("")}</div>
+      <label>Mekân / atmosfer <span class="muted">(İngilizce yazarsanız daha iyi sonuç verir)</span></label>${area("setting", P.setting, "ör. snowy pine forest at golden hour, light snowfall")}
     </div>
-    <div class="card"><h2 style="margin-top:0">Videoda manken olacak mı?</h2>
-      <div class="row">${[[false, "Hayır, sadece ürün", "Ürün çekimleri: masa üstü, doğa, stüdyo. Mankenler ve Kombinler adımları kapalı kalır."], [true, "Evet, manken olacak", "Mankenler ve Kombinler adımları açılır; her mankene bir kombin kilitlenir."]].map(([v, t, d]) => `<label class="row" style="flex:1;min-width:260px;flex-wrap:nowrap;margin:0;color:var(--tx);font-size:14px;cursor:pointer;border:1.5px solid ${P.useModels === v ? "var(--or)" : "var(--line)"};border-radius:8px;padding:10px 12px"><input type="radio" name="useModels" data-usemodels="${v}" ${P.useModels === v ? "checked" : ""}><span style="flex:1"><b>${t}</b><br><span class="muted small">${d}</span></span></label>`).join("")}</div></div>
-    <div class="card"><h2 style="margin-top:0">Yapay zeka modelleri</h2><div class="grid" style="grid-template-columns:1fr 1fr">
-      ${["image", "video"].map(k => `<div><label>${k === "image" ? "Görsel modeli (başlangıç kareleri, karakter kartı, kombin)" : "Video modeli (sahne videoları)"}</label>
-        ${Object.entries(MODELS[k]).map(([id, m]) => `<label class="row" style="flex-wrap:nowrap;margin:6px 0;color:var(--tx);font-size:14px;cursor:pointer;border:1.5px solid ${P[k + "Model"] === id ? "var(--or)" : "var(--line)"};border-radius:8px;padding:8px 10px"><input type="radio" name="m_${k}" data-mpick="${k}" value="${id}" ${P[k + "Model"] === id ? "checked" : ""}><span style="flex:1;min-width:0"><b>${m.name}</b><br><span class="muted small">${m.note}${k === "video" ? ` · final ~$${(m.final * 5).toFixed(2)}/5 sn` : ` · ~$${m.usd.toFixed(2)}/görsel`}</span></span></label>`).join("")}</div>`).join("")}
+    <div class="card"><h2 class="ct"><span class="no">2</span>Videoda manken olacak mı?</h2>
+      <div class="choice">${[[false, "Hayır, sadece ürün", "Masa üstü, doğa, stüdyo çekimi"], [true, "Evet, manken olacak", "Mankenler ve Kombinler adımları açılır"]].map(([v, t, d]) => `<button data-act="useModels" data-v="${v}" class="${P.useModels === v ? "on" : ""}"><b>${t}</b><small>${d}</small></button>`).join("")}</div></div>
+    <div class="card"><h2 class="ct"><span class="no">3</span>Yapay zeka modelleri</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+      ${["image", "video"].map(k => `<div><label>${k === "image" ? "Görseller için" : "Videolar için"}</label><div class="choice col">
+        ${Object.entries(MODELS[k]).map(([id, m]) => `<button data-act="mpick" data-k="${k}" data-v="${id}" class="${P[k + "Model"] === id ? "on" : ""}"><b>${m.name}</b><small>${m.note} · ${k === "video" ? `~$${(m.final * 5).toFixed(2)} / 5 sn` : `~$${m.usd.toFixed(2)} / görsel`}</small></button>`).join("")}</div></div>`).join("")}
     </div></div>
-    <div class="card"><h2 style="margin-top:0">Marka logosu</h2>
-      <p class="muted small" style="margin-top:0">Reklamı yaptığınız markanın logosu (ör. Lumberjack). Yapay zeka videoya logo yazdıramaz; logo üretimden sonra videonun üstüne eklenir. Böylece her karede birebir doğru görünür.</p>
-      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">
-      ${[["logo", "Ana marka logosu", "Her sahnede köşede ve kapanış kartında görünür."], ["logo2", "Mağaza / ortak logo (isteğe bağlı)", "ör. Instreet. Sadece kapanış kartında, ana logonun altında görünür."]].map(([k, t, d]) => `<div>
-        <label style="color:var(--tx);font-size:13px">${t}</label><div class="muted small" style="margin-bottom:6px">${d}</div>
-        <div class="thumb" style="aspect-ratio:2/1;display:grid;place-items:center;background-image:linear-gradient(45deg,#1a1a1a 25%,transparent 25%),linear-gradient(-45deg,#1a1a1a 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1a1a1a 75%),linear-gradient(-45deg,transparent 75%,#1a1a1a 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0">${P[k] ? `<img data-blob="${P[k]}" style="max-width:80%;max-height:80%">` : `<span class="muted small">logo yok</span>`}</div>
-        ${P[k + "Info"] ? `<div style="margin-top:4px">${P[k + "Info"].transparent ? `<span class="tag ok">şeffaf arka plan ✓</span>` : `<span class="tag bad">arka plan şeffaf değil</span>`}${P[k + "Info"].w < 800 ? `<span class="tag warn">düşük çözünürlük (${P[k + "Info"].w}px)</span>` : `<span class="tag ok">${P[k + "Info"].w}×${P[k + "Info"].h}px</span>`}</div>` : ""}
-        <div class="row" style="margin-top:6px">${fileBtn(k, P[k] ? "Değiştir" : "Logo yükle", "image/png,image/svg+xml,image/webp,image/*")}
-          ${P[k + "Info"] && !P[k + "Info"].transparent ? `<button class="sm" data-act="clearBg" data-k="${k}">Beyaz/düz arka planı temizle</button>` : ""}
-          ${P[k] ? `<button class="sm danger" data-act="rmLogo" data-k="${k}">Kaldır</button>` : ""}</div></div>`).join("")}
-      <div><label style="color:var(--tx);font-size:13px">Yerleşim</label>
-        <label>Sahnelerde konum</label>${selLive("logoPos", P.logoPos || "tr", { tr: "Sağ üst köşe", tl: "Sol üst köşe", br: "Sağ alt köşe", bl: "Sol alt köşe", none: "Sahnelerde gösterme (sadece kapanış)" })}
-        <label>Boyut: <span id="lsv">${P.logoSize || 20}</span>% (görüntü genişliğine göre)</label><input type="range" min="10" max="40" step="1" value="${P.logoSize || 20}" data-lsize style="width:100%">
-        <label>Opaklık: <span id="lov">${P.logoOpacity ?? 100}</span>%</label><input type="range" min="40" max="100" step="5" value="${P.logoOpacity ?? 100}" data-lop style="width:100%">
-        <div class="muted small" style="margin-top:6px">Logo, Reels/TikTok arayüzünün kapattığı üst ve alt bölgelerin dışında tutulur.</div></div>
-      <div><label style="color:var(--tx);font-size:13px">Önizleme (${P.format}) <span class="muted small">— ayarlar anında yansır${P.logo ? "" : "; logo yüklenene kadar örnek kutu gösterilir"}</span></label><div class="frameprev" style="background:#000"><canvas id="logoPrev" style="max-height:420px"></canvas></div>
-        <div class="row" style="margin-top:6px"><button class="sm ${prevMode === "scene" ? "" : "ghost"}" data-act="prevScene">Sahne görünümü</button><button class="sm ${prevMode === "end" ? "" : "ghost"}" data-act="prevEnd">Kapanış kartı</button>
-        <label class="row small" style="margin:0"><input type="checkbox" id="safeGuide" checked> güvenli alanı göster</label></div></div>
+    <div class="card"><h2 class="ct"><span class="no">4</span>Marka logosu</h2>
+      <div class="logogrid"><div>
+        <label>Logoyu yükleyin</label>
+        <div class="row" style="align-items:stretch;flex-wrap:nowrap">
+          <label class="logobox" title="Logo yüklemek için tıklayın">${P.logo ? `<img data-blob="${P.logo}">` : `<span><b style="font-size:30px;color:var(--or)">+</b><br>Logo yükle</span>`}<input type="file" hidden accept="image/*" data-file="logo"></label>
+          <div style="flex:1;min-width:0">${P.logoInfo ? (P.logoInfo.transparent ? `<div class="okline">✓ Logo hazır</div>` : `<div class="badline">Logonun arka planı var</div><button data-act="clearBg" data-k="logo" style="margin-top:6px">Arka planı temizle</button>`) : `<div class="muted">Şeffaf PNG en iyisidir. Videolar genelde koyu olduğu için logonun beyaz versiyonu daha iyi okunur.</div>`}
+            ${P.logoInfo && P.logoInfo.w < 800 ? `<div class="badline" style="margin-top:6px">Çözünürlük düşük, daha büyük dosya önerilir</div>` : ""}
+            ${P.logo ? `<button class="danger sm" data-act="rmLogo" data-k="logo" style="margin-top:8px">Kaldır</button>` : ""}</div></div>
+        <label>Logo nerede dursun?</label>
+        <div class="corners">${[["tl", "↖ Sol üst"], ["tr", "Sağ üst ↗"], ["bl", "↙ Sol alt"], ["br", "Sağ alt ↘"]].map(([v, t]) => `<button data-act="lset" data-k="logoPos" data-v="${v}" class="${(P.logoPos || "tr") === v ? "on" : ""}">${t}</button>`).join("")}</div>
+        <button data-act="lset" data-k="logoPos" data-v="none" class="wide ${P.logoPos === "none" ? "on" : ""}">Sahnelerde gösterme, sadece kapanışta</button>
+        <label>Büyüklük</label>
+        <div class="choice">${[[15, "Küçük"], [22, "Orta"], [30, "Büyük"]].map(([v, t]) => `<button data-act="lset" data-k="logoSize" data-v="${v}" class="${(P.logoSize || 22) == v ? "on" : ""}">${t}</button>`).join("")}</div>
+        <label>Görünürlük</label>
+        <div class="choice">${[[100, "Tam görünür"], [70, "Hafif saydam"]].map(([v, t]) => `<button data-act="lset" data-k="logoOpacity" data-v="${v}" class="${(P.logoOpacity ?? 100) == v ? "on" : ""}">${t}</button>`).join("")}</div>
+        <details style="margin-top:14px" ${P.logo2 ? "open" : ""}><summary>İkinci logo ekle (ör. mağaza logosu, sadece kapanışta)</summary>
+          <div class="row" style="margin-top:8px;align-items:stretch;flex-wrap:nowrap"><label class="logobox">${P.logo2 ? `<img data-blob="${P.logo2}">` : `<span><b style="font-size:30px;color:var(--or)">+</b><br>Logo yükle</span>`}<input type="file" hidden accept="image/*" data-file="logo2"></label>
+          <div>${P.logo2Info && !P.logo2Info.transparent ? `<button data-act="clearBg" data-k="logo2">Arka planı temizle</button>` : ""}${P.logo2 ? `<button class="danger sm" data-act="rmLogo" data-k="logo2" style="margin-top:8px">Kaldır</button>` : ""}</div></div></details>
       </div>
-      <div class="warnbox small" style="margin-top:12px"><b>Logo dosyası için öneriler:</b> şeffaf arka planlı PNG (veya SVG), en az 1000 px genişlik, logonun etrafında boşluk olmadan kırpılmış. Videolar çoğunlukla koyu ve hareketli olduğundan logonun <b>beyaz / açık renkli versiyonu</b> en iyi okunur. Markanın kendi logo kurallarına (minimum boyut, koruma alanı) uyun.</div>
-    </div>
-    <div class="card"><h2 style="margin-top:0">Ses ve metinler</h2><div class="grid" style="grid-template-columns:1fr 2fr">
-      <div><label>Müzik (videonun altına eklenir, sonunda yumuşakça kısılır)</label>${P.music ? `<audio controls data-blob="${P.music}" style="width:100%"></audio>` : `<p class="muted small">yok</p>`}<div style="margin-top:6px">${fileBtn("music", "Müzik yükle", "audio/*")}</div></div>
-      <div><label>Kapanış metni (kapanış kartında logonun altında)</label>${inp("endText", P.endText, "ör. Kış koleksiyonu Instreet'te")}
-        <label>Yasal metin (her sahnenin en altında küçük yazı)</label>${area("legal", P.legal, "ör. Yapay zeka ile üretilmiştir. Ürünler renk, beden ve stok adedi olarak farklılık gösterebilir.")}</div></div></div>
+      <div><label>Önizleme</label><div class="frameprev" style="background:#000"><canvas id="logoPrev"></canvas></div>
+        <div class="choice" style="margin-top:8px"><button data-act="prevScene" class="${prevMode === "scene" ? "on" : ""}">Sahne</button><button data-act="prevEnd" class="${prevMode === "end" ? "on" : ""}">Kapanış</button></div>
+        <label class="row" style="margin-top:8px;font-size:14px"><input type="checkbox" id="safeGuide" checked> Telefon arayüzünün kapattığı alanları göster</label></div>
+      </div></div>
+    <div class="card"><h2 class="ct"><span class="no">5</span>Metin ve müzik</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+      <div><label>Kapanış yazısı</label>${inp("endText", P.endText, "ör. Kış koleksiyonu Instreet'te")}
+        <label>Alt bilgi yazısı <span class="muted">(her sahnenin altında küçük)</span></label>${area("legal", P.legal, "ör. Yapay zeka ile üretilmiştir.")}</div>
+      <div><label>Müzik</label>${P.music ? `<audio controls data-blob="${P.music}" style="width:100%"></audio>` : `<p class="muted">Müzik eklenmedi</p>`}<div style="margin-top:8px">${fileBtn("music", P.music ? "Müziği değiştir" : "Müzik yükle", "audio/*")}</div></div></div></div>
     <div class="card row"><button data-act="dupProj">Projeyi kopyala</button><button class="danger" data-act="delProj">Projeyi sil</button></div>`,
 
   products: () => `
-    <h1>Ürünler</h1><p class="sub">Reklamda kaç ürün olacağını yazın; o kadar kutucuk oluşur. Kutucuğa tıklayıp ürünün fotoğrafını yükleyin. Aynı ürünün farklı açılardan birden fazla fotoğrafını seçebilirsiniz; yapay zeka ürünü ne kadar çok açıdan görürse o kadar doğru üretir.</p>
+    <h1>Ürünler</h1><p class="sub">Kaç ürün olacağını yazın, kutucuklara tıklayıp fotoğraflarını yükleyin. Aynı ürünün birden fazla açısını ekleyebilirsiniz.</p>
     <div class="card row"><label style="margin:0;color:var(--tx);font-size:14px">Kaç ürün olacak?</label><input type="number" id="pCount" min="1" max="12" value="${P.products.length || 1}" style="width:90px"><button data-act="setCount">Kutucukları oluştur</button>
       <span class="muted small">${P.products.length ? `${P.products.filter(p => p.img).length}/${P.products.length} ürün yüklendi` : ""}</span></div>
     <div class="grid">${P.products.map((p, i) => `<div class="card">
@@ -399,7 +400,7 @@ const VIEWS = {
       <button class="sm danger" data-act="delItem" data-list="products" data-i="${i}">Sil</button></div></div>`).join("") || `<p class="muted">Ürün sayısını yazıp "Kutucukları oluştur"a basın.</p>`}</div>`,
 
   models: () => `
-    <h1>Mankenler</h1><p class="sub">Fenotip fotoğrafı yükleyin ya da tarif edin. "Full body look üret" mankeni baştan ayağa, ayakkabılarıyla birlikte tek kişilik dikey bir fotoğraf olarak üretir; sahnelerde yüz ve beden referansı olarak bu görsel kullanılır.</p>
+    <h1>Mankenler</h1><p class="sub">Fotoğraf yükleyin ya da mankeni tarif edin. "Full body look üret" baştan ayağa bir manken fotoğrafı hazırlar.</p>
     <div class="row" style="margin-bottom:12px">${fileBtn("addModelPhoto", "+ Fotoğrafla manken", "image/*")}<button data-act="addModel">+ Tarifle manken</button></div>
     <div class="grid">${P.models.map((m, i) => `<div class="card">
       ${m.sheet || m.photo ? `<img class="thumb" style="aspect-ratio:9/16;object-fit:contain" data-blob="${m.sheet || m.photo}">` : `<div class="thumb" style="aspect-ratio:9/16;display:grid;place-items:center;color:var(--mut)">görsel yok</div>`}
@@ -411,7 +412,7 @@ const VIEWS = {
       <button class="sm danger" data-act="delItem" data-list="models" data-i="${i}">Sil</button></div></div>`).join("") || `<p class="muted">Henüz manken yok.</p>`}</div>`,
 
   outfits: () => `
-    <h1>Kombinler</h1><p class="sub">Her mankene tek bir kombin ve ayakkabı kilitlenir; ilk sahneden kapanışa kadar aynı kalır. Kombin fotoğrafı yükleyin ya da tarif edip görselini ürettirin.</p>
+    <h1>Kombinler</h1><p class="sub">Her mankenin kıyafeti ve ayakkabısı sabitlenir; videonun başından sonuna aynı kalır.</p>
     ${P.models.length ? "" : `<div class="warnbox">Önce Mankenler adımında manken ekleyin.</div>`}
     <div class="grid">${P.models.map(m => { const o = outfitFor(m.id); const oi = P.outfits.indexOf(o); return `<div class="card">
       <b>${esc(m.name || "Manken")}</b> ${o ? `<span class="tag ok">kilitli</span>` : `<span class="tag warn">kombin yok</span>`}
@@ -423,7 +424,7 @@ const VIEWS = {
     </div>`; }).join("")}</div>`,
 
   refs: () => `
-    <h1>Referans videolar</h1><p class="sub">Beğendiğiniz reklamları yükleyin. Sahneler otomatik ayrılır; her sahneye kamera hareketini işaretleyin. Logo/marka yazısı varsa bulanıklaştırın (yoksa model yazıyı kopyalayabilir). "Klip hazırla" 2 saniyeden kısa sahneleri yavaşlatarak uzatır.</p>
+    <h1>Referans videolar</h1><p class="sub">Beğendiğiniz reklam videolarını yükleyin. Sahneler otomatik ayrılır; her sahnenin kamera hareketini seçin.</p>
     <div class="row" style="margin-bottom:12px">${fileBtn("addRef", "+ Referans video yükle", "video/*", "", true)}</div>
     ${P.refs.map((r, i) => `<div class="card">
       <div class="row"><b>${esc(r.name)}</b><span class="muted small">${r.duration ? r.duration.toFixed(1) + " sn" : ""} ${r.w ? `${r.w}×${r.h}` : ""}</span><div class="grow"></div>
@@ -439,7 +440,7 @@ const VIEWS = {
       </div>`).join("")}</div></div>`).join("") || `<p class="muted">Henüz referans yok.</p>`}`,
 
   board: () => { const w = checkRules(); const total = P.shots.reduce((a, s) => a + (+s.dur || 0), 0);
-    return `<h1>Storyboard</h1><p class="sub">Her sahne için ürün, manken, kamera hareketi ve aksiyonu belirleyin. İstem otomatik yazılır, isterseniz elle düzeltin. Başlangıç karesi üretmek videonun tutarlılığını artırır.</p>
+    return `<h1>Storyboard</h1><p class="sub">Her sahnede hangi ürünün, nasıl bir kamera hareketiyle görüneceğini seçin. Bitince onaylayın.</p>
     <div class="row" style="margin-bottom:10px"><button data-act="addShot">+ Sahne</button><button data-act="autoBoard">Referanslardan otomatik oluştur</button>
       <span class="pill">${P.shots.length} sahne · ${total.toFixed(1)} sn${P.logo || P.endText ? " + 2 sn kapanış" : ""} / hedef ${P.duration} sn</span></div>
     ${w.length ? `<div class="warnbox">${w.map(esc).join("<br>")}</div>` : ""}
@@ -462,7 +463,7 @@ const VIEWS = {
     </div>`; }).join("")}</div>`; },
 
   prod: () => !P.boardApproved ? locked() : `
-    <h1>Üretim</h1><p class="sub">Önce ucuz taslaklarla hareketi deneyin, beğendiğiniz sahneyi final çözünürlükte üretin. Her sahne için bir çekim seçin ve başlangıç noktasını ayarlayın.</p>
+    <h1>Üretim</h1><p class="sub">Önce ucuz taslak üretin, beğendiğiniz sahneyi yüksek kalitede üretin ve en iyisini seçin.</p>
     <div class="row" style="margin-bottom:10px"><button data-act="draftAll">Eksik taslakları üret</button>
       <span class="muted small">${esc(MODELS.video[P.videoModel].name)} · 5 sn sahne başına tahmini: taslak ~$${(MODELS.video[P.videoModel].draft * 5).toFixed(2)} · final ~$${(MODELS.video[P.videoModel].final * 5).toFixed(2)}</span></div>
     ${P.shots.map((s, i) => `<div class="card">
@@ -478,7 +479,7 @@ const VIEWS = {
     </div>`).join("") || `<p class="muted">Önce storyboard'a sahne ekleyin.</p>`}`,
 
   edit: () => { if (!P.boardApproved) return locked(); const fmt = window.editFmt || P.format; window.editFmt = fmt;
-    return `<h1>Kurgu & format</h1><p class="sub">Videoyu tek formatta üretip diğer formatlara bozmadan uyarlayın: her sahne için kadrajı kaydırın ya da bulanık arka planla sığdırın. Yazılar ve logo her formatta yeniden yerleşir.</p>
+    return `<h1>Kurgu & format</h1><p class="sub">Videoyu istediğiniz boyutta çıkarın. Her sahnenin kadrajını kaydırarak ayarlayabilirsiniz.</p>
     <div class="card"><div class="row"><span>Çıktı formatı:</span><div class="fmt">${Object.keys(FORMATS).map(f => `<button data-act="editFmt" data-f="${f}" class="${fmt === f ? "on" : ""}">${f}${f === P.format ? " (ana)" : ""}</button>`).join("")}</div>
       <div class="grow"></div><select id="expScale" style="width:auto"><option value="0.5">Önizleme (yarım çözünürlük, hızlı)</option><option value="1">Tam çözünürlük</option></select><button class="pri" data-act="export">Videoyu oluştur</button></div>
       <div class="bar" style="margin-top:10px"><i id="expBar"></i></div><div id="expMsg" class="small muted" style="margin-top:4px"></div></div>
@@ -490,7 +491,7 @@ const VIEWS = {
     <h2>Oluşturulan videolar</h2><div class="grid">${P.exports.map(e => `<div class="card"><video data-blob="${e.blob}" controls playsinline></video><div class="row small muted">${e.fmt} · ${e.W}×${e.H} · ${new Date(e.t).toLocaleString("tr")}<div class="grow"></div><button class="sm" data-act="download" data-b="${e.blob}" data-n="${esc(P.name)}_${e.fmt.replace(":", "x")}.mp4">İndir</button></div></div>`).join("") || `<p class="muted">Henüz yok.</p>`}</div>`; },
 
   cost: () => { const sum = k => P.costs.filter(c => !k || c.kind === k).reduce((a, c) => a + c.usd, 0);
-    return `<h1>Maliyet</h1><p class="sub">Bu projede gönderilen isteklerin tahmini maliyeti (Bağlantı adımındaki fiyatlarla hesaplanır; kesin tutar Higgsfield konsolunda).</p>
+    return `<h1>Maliyet</h1><p class="sub">Bu projede harcanan tahmini tutar.</p>
     <div class="grid"><div class="card"><div class="muted small">Toplam</div><div style="font-size:24px">$${sum().toFixed(2)}</div></div>
       <div class="card"><div class="muted small">Video</div><div style="font-size:24px">$${sum("video").toFixed(2)}</div></div>
       <div class="card"><div class="muted small">Görsel</div><div style="font-size:24px">$${(sum("image") + sum("cutout")).toFixed(2)}</div></div></div>
@@ -607,6 +608,10 @@ const ACTS = {
     else if (n < cur) { const extra = P.products.slice(n); if (extra.some(p => p.img) && !confirm(`Son ${cur - n} kutucuktaki yüklü ürünler silinecek. Devam edilsin mi?`)) return; unapprove(); P.products = P.products.slice(0, n); }
     save(); render(); },
   rmAngle: el => { const p = P.products[el.dataset.i]; p.imgs.splice(+el.dataset.j, 1); p.img = p.imgs[0] || null; p.cutout = null; save(); render(); },
+  lset: el => { P[el.dataset.k] = isNaN(+el.dataset.v) ? el.dataset.v : +el.dataset.v; save();
+    document.querySelectorAll(`[data-act=lset][data-k=${el.dataset.k}]`).forEach(b => b.classList.toggle("on", b === el)); paintPrev(); },
+  useModels: el => { const v = el.dataset.v === "true"; if (P.useModels !== v) { P.useModels = v; unapprove(); } save(); render(); },
+  mpick: el => { P[el.dataset.k + "Model"] = el.dataset.v; save(); render(); },
   clearBg: el => busy(el, async () => { await clearLogoBg(el.dataset.k); render(); }),
   rmLogo: el => { P[el.dataset.k] = null; P[el.dataset.k + "Info"] = null; save(); render(); },
   prevScene: () => { prevMode = "scene"; render(); },
