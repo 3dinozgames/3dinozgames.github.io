@@ -216,10 +216,10 @@ function panelLogo() { const st = P.editStyle || "campaign";
     <label class="row" style="margin-top:8px;font-size:14px"><input type="checkbox" id="safeGuide" checked> Telefon arayüzünün kapattığı alanlar</label></div></div>`; }
 function panelMusic() { return `<div class="row">${P.music ? `<audio controls data-blob="${P.music}" style="flex:1;min-width:240px"></audio>${fileBtn("music", "Değiştir", "audio/*")}<button class="ghost" data-act="wzNoMusic">Müziği kaldır</button>` : `<span class="muted">Müzik yok — video sessiz çıkar.</span>${fileBtn("music", "Müzik yükle", "audio/*")}`}</div>
   <div class="small muted" style="margin-top:6px">Müzik videonun süresine kırpılır, sonda yavaşça kısılır, ses seviyesi otomatik ayarlanır.</div>`; }
-function panelModels() {
+function panelModels(noToggle) {
   const picked = new Set(P.models.map(m => m.libId).filter(Boolean)); const custom = P.models.map((m, i) => [m, i]).filter(([m]) => !m.libId);
   const libCard = x => `<button class="libcard ${picked.has(x.id) ? "on" : ""}" data-act="libPick" data-id="${x.id}"><img src="${x.url}" loading="lazy"><span>${esc(x.name)}</span>${picked.has(x.id) ? "<i>✓</i>" : ""}</button>`;
-  return `<div class="choice"><button data-act="useModels" data-v="false" class="${!P.useModels ? "on" : ""}"><b>Mankensiz</b><small>Sadece ürün çekimleri</small></button><button data-act="useModels" data-v="true" class="${P.useModels ? "on" : ""}"><b>Mankenli</b><small>Ürünü bir kişi kullansın / giysin</small></button></div>
+  return `${noToggle ? "" : `<div class="choice"><button data-act="useModels" data-v="false" class="${!P.useModels ? "on" : ""}"><b>Mankensiz</b><small>Sadece ürün çekimleri</small></button><button data-act="useModels" data-v="true" class="${P.useModels ? "on" : ""}"><b>Mankenli</b><small>Ürünü bir kişi kullansın / giysin</small></button></div>`}
   ${P.useModels ? `<label>Hazır mankenlerden seçin <span class="muted">(birden fazla seçebilirsiniz)</span></label>
     ${MODEL_LIB.length ? `<div class="libgrid">${MODEL_LIB.map(libCard).join("")}</div>` : `<div class="muted small">Hazır mankenler yükleniyor…</div>`}
     <details style="margin-top:12px" ${custom.length ? "open" : ""}><summary>Kendi mankeninizi ekleyin (fotoğraf ya da tarif)</summary><div style="margin-top:10px">
@@ -370,7 +370,7 @@ document.addEventListener("error", e => { const v = e.target; if (v.tagName !== 
   const iv = setInterval(() => { if (typeof projects !== "undefined" && projects.length) { fill(); clearInterval(iv); render(); } }, 400);
 })();
 /* eski adım adları tek sayfaya yönlenir; menüdeki adımlar sayfadaki bölüme kaydırır */
-const _render = render; render = function () { let target = null; if (step === "w2" || step === "w3") { target = "sec-" + step; step = "w1"; } _render(); if (target) scrollTo(target); };
+const _render = render;
 localStorage.setItem("zm-tour", "1"); document.querySelectorAll(".tourtip").forEach(x => x.remove());
 
 DEMO_HELP.w1 = ["Örnek proje", "Gerçek girdilerle bu panelde üretilmiş bir reklam. Yukarıda ürün fotoğrafı, tarif ve platform; altında storyboard ve video. Kendi reklamınız için \"Bu örnekten kendi projemi başlat\"a basın."];
@@ -455,3 +455,108 @@ document.addEventListener("drop", async e => { const z = e.target.closest?.("[da
   if (files.length) { for (const f of files) await slotAddBlob(mid, k, await putBlob(f)); return; }
   const u = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain") || "").split("\n")[0].trim(); if (u) slotFromUrl(mid, k, u); }, true);
 document.addEventListener("change", e => { const t = e.target; if (/^outfits\.\d+\.slots\./.test(t.dataset.bind || "")) { const o = P.outfits[+t.dataset.bind.split(".")[1]]; if (o) { o.img = null; save(); } } });
+
+/* =====================================================================
+   Soru yönlendirmeli sihirbaz: her adım ayrı sayfa, sol menüden yönetilir.
+   Yanıtlar hangi adımların açık olacağını belirler.
+   ===================================================================== */
+const Q = () => (P.q ||= { models: null, logo: null, music: null, ref: null });
+const QUESTIONS = [
+  ["models", "Videoda insan / manken olacak mı?", ["Evet, mankenli", "Ürünü bir kişi kullansın ya da giysin"], ["Hayır", "Sadece ürün çekimleri"]],
+  ["logo", "Logo, slogan ya da kapanış kartı eklensin mi?", ["Evet", "Marka logosu, slogan, alt bilgi"], ["Hayır", "Logosuz, sade video"]],
+  ["music", "Müzik eklemek istiyor musunuz?", ["Evet, dosyam var", "MP3 / WAV yükleyeceğim"], ["Hayır", "Video sessiz olsun"]],
+  ["ref", "Örnek aldığınız bir reklam videosu var mı?", ["Evet", "Temposu ve kamera dili örnek alınsın"], ["Hayır", "Yapay zekâ kendisi kurgulasın"]],
+];
+const qDone = () => !!P.platform && QUESTIONS.every(([k]) => Q()[k] !== null && Q()[k] !== undefined);
+const prodDone = () => P.products.some(p => p.img) && !!(W().brief || "").trim();
+function stepList() { const q = Q(), w = W(); const qd = qDone(), pd = prodDone(); const boardOK = w.stage === "video" || !!w.final || (P.isDemo && P.exports?.length);
+  return [
+    { k: "w1", t: "Sorular", on: true, done: qd },
+    { k: "s_prod", t: "Ürün ve tarif", on: true, lock: !qd, done: pd },
+    { k: "s_models", t: "Manken", on: q.models === true, lock: !qd, done: P.models.length > 0 },
+    { k: "s_logo", t: "Logo ve kapanış", on: q.logo === true, lock: !qd, done: !!(P.logo || P.logo2) },
+    { k: "s_music", t: "Müzik", on: q.music === true, lock: !qd, done: !!P.music },
+    { k: "s_ref", t: "Örnek reklam", on: q.ref === true, lock: !qd, done: !!w.refFrames?.length },
+    { k: "w2", t: "Storyboard", on: true, lock: !qd || !pd, done: !!w.shots.length && w.shots.every(s => s.frame) },
+    { k: "w3", t: "Video", on: true, lock: !boardOK, done: !!(w.final || (P.isDemo && P.exports?.length)) },
+  ]; }
+const openSteps = () => stepList().filter(s => s.on);
+function nextStep(cur, dir = 1) { const l = openSteps(); const i = l.findIndex(s => s.k === cur); return l[i + dir]?.k || null; }
+renderTop = function () {
+  $("#curProj").innerHTML = P && step !== "home" ? `<span class="muted">Açık proje:</span> <b>${esc(P.name)}</b>` : "";
+  $("#myProj").classList.toggle("on", step === "home");
+  let n = 0;
+  $("#steps").innerHTML = `<a data-step="home" class="${step === "home" ? "on" : ""}"><b>📁</b>Projelerim</a>` + (P && step !== "home" ? `<div class="navproj">${esc(P.name)}</div>`
+    + stepList().map(s => { if (!s.on) return `<a class="off" title="Sorulara göre kapalı"><b>–</b>${s.t}<span class="navoff">kapalı</span></a>`; n++;
+        if (s.lock) return `<a class="off" title="Önceki adımları tamamlayın"><b>${n}</b>${s.t} <span>🔒</span></a>`;
+        return `<a data-step="${s.k}" class="${s.k === step ? "on" : ""} ${s.done ? "done" : ""}"><b>${s.done && s.k !== step ? "✓" : n}</b>${s.t}</a>`; }).join("") : "");
+  updateCost();
+};
+const navBar = (cur, okNext = true, nextLabel) => { const pv = nextStep(cur, -1), nx = nextStep(cur, 1);
+  return `<div class="card row gobar">${pv ? `<button class="ghost" data-step="${pv}">← Geri</button>` : ""}<div class="grow"></div>
+    ${nx ? `<button class="big" data-step="${nx}" ${okNext ? "" : "disabled"}>${nextLabel || "Devam"} →<small>${stepList().find(s => s.k === nx).t}</small></button>` : ""}</div>`; };
+const stepHead = (t, sub) => `<h1>${t}</h1>${sub ? `<p class="sub">${sub}</p>` : ""}`;
+
+VIEWS.w1 = () => { const q = Q(); const curQ = QUICK.find(([pk, ik]) => P.platform === pk && P.placement === ik);
+  return stepHead("Birkaç soru", "Yanıtlarınıza göre sadece gereken adımlar açılır; diğerleri soldaki menüde kapalı görünür. Yanıtları istediğiniz zaman değiştirebilirsiniz.")
+  + `<div class="card qcard"><div class="qt"><span class="qn">1</span>Reklam nerede yayınlanacak?</div><div class="chips">${QUICK.map(([pk, ik, t]) => { const f = PLATFORMS[pk].items.find(x => x[0] === ik)[2]; return `<button class="chip ${curQ && curQ[0] === pk && curQ[1] === ik ? "on" : ""}" data-act="setPlace" data-p="${pk}" data-i="${ik}">${t}<small>${f}</small></button>`; }).join("")}</div>
+    <div class="qt" style="margin-top:16px;font-size:15px">Video kaç saniye olsun?</div><div class="chips">${[10, 15, 20, 30].map(d => `<button class="chip ${P.duration == d ? "on" : ""}" data-act="setDur" data-v="${d}">${d} sn</button>`).join("")}</div></div>`
+  + QUESTIONS.map(([k, t, yes, no], i) => `<div class="card qcard"><div class="qt"><span class="qn">${i + 2}</span>${t}</div><div class="choice">
+      <button data-act="qset" data-k="${k}" data-v="1" class="${q[k] === true ? "on" : ""}"><b>${yes[0]}</b><small>${yes[1]}</small></button>
+      <button data-act="qset" data-k="${k}" data-v="0" class="${q[k] === false ? "on" : ""}"><b>${no[0]}</b><small>${no[1]}</small></button></div></div>`).join("")
+  + (qDone() ? "" : `<div class="small muted" style="margin:-4px 0 12px">Devam etmek için tüm soruları yanıtlayın.</div>`) + navBar("w1", qDone()); };
+
+VIEWS.s_prod = () => { const w = W(); if (!P.products.length) { P.products.push({ id: uid(), name: "", desc: "", img: null, imgs: [], cutout: null, claims: [] }); save(); }
+  return stepHead("Ürün ve tarif", "Reklamı yapılacak ürünün fotoğrafını yükleyin ve reklamı birkaç cümleyle anlatın.")
+  + `<div class="card"><div class="qt">Ürün fotoğrafı</div><div class="small muted" style="margin-bottom:10px">Aynı ürünün birkaç açısını aynı kutuya ekleyebilirsiniz. Farklı bir ürün için "+ Başka ürün".</div>
+    <div class="prodrow">${P.products.map((p, i) => `<div class="prodtile"><label class="logobox drop" data-pdrop="${i}">${p.img ? `<img data-blob="${p.img}">` : `<span><b style="font-size:34px;color:var(--or)">+</b><br>Fotoğrafı bırakın<br>ya da seçin</span>`}<input type="file" hidden multiple accept="image/*" data-file="slotProduct" data-i="${i}"></label>
+      <div class="small muted ptitle">${p.img ? `${esc(p.name || "Ürün " + (i + 1))}${(p.imgs?.length || 1) > 1 ? ` · ${p.imgs.length} açı` : ""}` : ""}${P.products.length > 1 ? ` <a class="rm" data-act="wzDelProd" data-i="${i}">kaldır</a>` : ""}</div></div>`).join("")}
+      ${P.products.some(p => p.img) ? `<button class="addtile" data-act="wzAddProd">+ Başka ürün</button>` : ""}</div></div>
+  <div class="card"><div class="qt">Reklamı anlatın</div>
+    <textarea id="wzBrief" style="min-height:110px" placeholder="Nerede geçsin, nasıl bir hava olsun, ürünün hangi özelliği öne çıksın? Birkaç cümle yeterli.">${esc(w.brief || "")}</textarea>
+    <div class="row small" style="margin-top:6px"><span class="muted">Örnek:</span>${EX_BRIEFS.map(([t], k) => `<button class="sm ghost" data-act="wzEx" data-i="${k}">${t}</button>`).join("")}</div>
+    <div class="grid" style="margin-top:6px"><div><label>Marka <span class="muted">(boşsa yapay zekâ üründen okur)</span></label>${inp("brand", P.brand, "ör. Lumberjack")}</div><div><label>Proje adı</label>${inp("name", P.name)}</div></div>
+    <div class="small muted" style="margin-top:10px">Videodaki rozet yazıları (ör. "Su geçirmez") tarifinizden otomatik çıkarılır; storyboard'da düzeltebilirsiniz.</div></div>
+  <div id="wzCheck" class="small" style="margin:-4px 0 10px">${checkHTML()}</div>` + navBar("s_prod", prodDone()); };
+
+VIEWS.s_models = () => stepHead("Manken", "Hazır mankenlerden seçin ya da kendi mankeninizi ekleyin. Kıyafetleri mankenin yanındaki kutucuklardan verin.")
+  + `<div class="card">${panelModels(true)}</div>` + navBar("s_models");
+VIEWS.s_logo = () => stepHead("Logo ve kapanış", "Logoyu yükleyin, yerini ve büyüklüğünü önizlemede görün.") + `<div class="card">${panelLogo()}</div>` + navBar("s_logo");
+VIEWS.s_music = () => stepHead("Müzik", "") + `<div class="card">${panelMusic()}</div>` + navBar("s_music");
+VIEWS.s_ref = () => stepHead("Örnek reklam", "") + `<div class="card">${panelRef()}</div>` + navBar("s_ref");
+
+function summaryCard() { const q = Q(); const plc = QUICK.find(([pk, ik]) => P.platform === pk && P.placement === ik);
+  const row = (t, v, k) => `<div class="row sumrow"><span class="muted">${t}</span><div class="grow"></div><b>${v}</b>${k ? `<button class="sm ghost" data-step="${k}">Değiştir</button>` : ""}</div>`;
+  return `<div class="card"><div class="qt">Özet</div>
+    ${row("Yayın yeri", `${plc ? plc[2] : "-"} · ${P.format} · ${P.duration} sn`, "w1")}
+    ${row("Ürün", P.products.filter(p => p.img).map(p => esc(p.name || "ürün")).join(", ") || "-", "s_prod")}
+    ${row("Manken", q.models ? (P.models.map(m => esc(m.name || "manken")).join(", ") || "seçilmedi") : "yok", q.models ? "s_models" : "w1")}
+    ${row("Logo", q.logo ? (P.logo || P.logo2 ? "eklendi" : "eklenmedi") : "yok", q.logo ? "s_logo" : "w1")}
+    ${row("Müzik", q.music ? (P.music ? "eklendi" : "eklenmedi") : "yok", q.music ? "s_music" : "w1")}
+    ${row("Örnek reklam", q.ref ? (W().refFrames?.length ? "eklendi" : "eklenmedi") : "yok", q.ref ? "s_ref" : "w1")}
+    <details style="margin-top:12px"><summary>Gelişmiş: yapay zekâ modelleri</summary><div style="margin-top:10px">${panelAdv()}</div></details></div>`; }
+VIEWS.w2 = () => { const w = W();
+  if (!w.shots.length && !wzBusy && !w.log[0]?.msg.startsWith("Hata")) return stepHead("Storyboard", "Her şey hazırsa yapay zekâ yönetmen sahneleri planlar, her sahnenin karesini üretir ve kontrol eder (~1–2 dk, kare başı birkaç sent).")
+    + summaryCard() + `<div class="card row gobar"><button class="ghost" data-step="${nextStep("w2", -1)}">← Geri</button><div class="grow"></div>${Q().models && !P.models.length ? `<span style="color:#ffb38a">Manken adımında en az bir manken seçin.</span>` : ""}<button class="big" data-act="wzPlan2" ${prodDone() && !(Q().models && !P.models.length) ? "" : "disabled"}>Storyboard'u hazırla →<small>önce kareleri görüp onaylayacaksınız</small></button></div>`;
+  return stepHead("Storyboard", "") + secBoard().replace('<h2 class="sech">Storyboard</h2>', "") + (w.shots.length && !wzBusy ? `<div class="row" style="margin-top:6px"><button class="sm ghost" data-act="wzReplan2">Baştan planla</button></div>` : ""); };
+VIEWS.w3 = () => { const v = secVideo(); return stepHead("Video", "") + (v ? v.replace('<h2 class="sech">Video</h2>', "") : `<div class="card">Önce storyboard'u onaylayın. <button class="sm" data-step="w2">Storyboard'a git</button></div>`); };
+
+Object.assign(ACTS, {
+  qset: el => { const q = Q(); q[el.dataset.k] = el.dataset.v === "1"; if (el.dataset.k === "models") { P.useModels = q.models; if (!q.models) unapprove(); } save(); render(); },
+  wzPlan2: () => { const w = W(); if (!prodDone()) return; if (!S.token) return askKey(); askNotify(); if (w.shots.length && !confirm("Mevcut storyboard ve video silinip yeniden planlansın mı?")) return; w.shots = []; w.final = null; w.stage = "brief"; runBoard(); render(); },
+  wzReplan2: () => { if (!confirm("Storyboard baştan planlansın mı? Mevcut kareler silinir.")) return; const w = W(); w.shots = []; w.final = null; w.stage = "brief"; save(); runBoard(); render(); },
+  wzEx: el => { const t = $("#wzBrief"); const ex = EX_BRIEFS[+el.dataset.i][1]; if (t.value.trim() && !confirm("Yazdığınız tarif örnekle değiştirilsin mi?")) return; t.value = ex; W().brief = ex; save(); render(); },
+  setPlace: el => { const it = PLATFORMS[el.dataset.p].items.find(x => x[0] === el.dataset.i); P.platform = el.dataset.p; P.placement = it[0]; P.format = it[2]; if (!P.q?.durSet) P.duration = it[3]; save(); render(); },
+  setDur: el => { P.duration = +el.dataset.v; Q().durSet = true; save(); render(); },
+});
+document.addEventListener("input", e => { if (e.target.id !== "wzBrief") return; const ok = prodDone(); const b = document.querySelector(".gobar .big[data-step]"); if (b) b.disabled = !ok; const c = $("#wzCheck"); if (c) c.innerHTML = checkHTML(); renderTop(); });
+
+/* eski projeler için soruları mevcut içerikten doldur; demo için de */
+function inferQ(p) { if (p.q) return false; const has = p.wz?.shots?.length || p.isDemo; p.q = has ? { models: !!p.useModels, logo: !!(p.logo || p.logo2), music: !!p.music, ref: !!p.wz?.refFrames?.length } : { models: null, logo: null, music: null, ref: null };
+  if (has && !p.platform) { p.platform = "instagram"; p.placement = p.format === "9:16" ? "reels" : "post"; } return true; }
+let lastStep = null;
+render = function () { if (P) { inferQ(P); const s = stepList().find(x => x.k === step); if (s && (!s.on || s.lock)) step = s.on ? "w1" : (nextStep(step, -1) || "w1"); }
+  _render(); if (step !== lastStep) { window.scrollTo(0, 0); lastStep = step; } };
+(function () { const iv = setInterval(() => { if (typeof projects !== "undefined" && projects.length) { clearInterval(iv); for (const p of projects) if (inferQ(p)) DB.put("projects", p.id, p); render(); } }, 450); })();
+DEMO_HELP.w1 = ["Örnek proje", "Gerçek girdilerle bu panelde üretilmiş bir reklam. Soldaki menüden adımları gezebilirsiniz; video adımında sonucu görürsünüz. Kendi reklamınız için \"Bu örnekten kendi projemi başlat\"a basın."];
+DEMO_HELP.w3 = ["Sonuç", "Bu örnek projenin bitmiş reklamı. Soldaki menüden diğer adımlara bakabilirsiniz."];
