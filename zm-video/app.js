@@ -43,11 +43,13 @@ const DEFAULT_TEMPLATES = {
 const AR_IMG = { "9:16": "9:16", "1:1": "1:1", "4:5": "3:4", "16:9": "16:9", "3:4": "3:4", "4:3": "4:3" };
 const MODELS = {
   image: {
+    auto: { name: "Otomatik (önerilen)", note: "Sadece ürün varsa Qwen Image 3 (logo yazısı en net), manken/kombin de varsa Grok Image 2 (10 referans) kullanılır", usd: 0.03,
+      build: (prompt, urls, ar) => (urls.length && urls.length <= 3 ? MODELS.image.qwen_image_3 : MODELS.image.grok_image_2).build(prompt, urls, ar) },
     nano_banana_pro: { name: "Nano Banana Pro", note: "Google'ın görsel modeli; ürün ve yüz tutarlılığında çok güçlü", usd: 0.04, probe: "/nano-banana-pro/edit",
       build: (prompt, urls, ar) => ({ path: urls.length ? "/nano-banana-pro/edit" : "/nano-banana-pro", body: { prompt, aspect_ratio: AR_IMG[ar] || "1:1", ...(urls.length ? { image_urls: urls.slice(0, 10) } : {}) } }) },
-    grok_image_2: { name: "Grok Image 2", note: "10'a kadar referans görsel; ürün + manken + kombini birlikte tutar (önerilen)", usd: 0.03,
+    grok_image_2: { name: "Grok Image 2", note: "10'a kadar referans görsel; ürün + manken + kombini birlikte tutar, en yüksek çözünürlük", usd: 0.03,
       build: (prompt, urls, ar) => ({ path: "/xai/grok-imagine-image-2.0", body: { prompt, aspect_ratio: AR_IMG[ar] || "auto", resolution: "2k", quality: "medium", ...(urls.length ? { image_urls: urls.slice(0, 10) } : {}) } }) },
-    qwen_image_3: { name: "Qwen Image 3", note: "Düzenlemede çok sadık; en fazla 3 referans görsel", usd: 0.03,
+    qwen_image_3: { name: "Qwen Image 3", note: "Ürüne çok sadık, logo yazıları en net; en fazla 3 referans görsel", usd: 0.03,
       build: (prompt, urls, ar) => urls.length ? { path: "/alibaba/qwen-image-3/edit", body: { prompt, image_urls: urls.slice(0, 3), aspect_ratio: AR_IMG[ar] || "1:1", resolution: "2k" } }
         : { path: "/alibaba/qwen-image-3/text-to-image", body: { prompt, aspect_ratio: AR_IMG[ar] || "1:1", resolution: "2k" } } },
     soul_2: { name: "Higgsfield Soul 2", note: "Moda / editoryal fotoğraf havası; referans görsel kullanmaz", usd: 0.03,
@@ -111,7 +113,7 @@ const MOVE_EN = {
 function newProject(name = "Yeni proje") {
   return {
     id: "p_" + uid(), name, created: Date.now(), format: "9:16", duration: 15, setting: "", style: "photoreal cinematic commercial, natural light",
-    brand: "", imageModel: "grok_image_2", videoModel: "seedance_2_5", useModels: false, boardApproved: false, logo: null, legal: "", endText: "", music: null, uploaded: {},
+    brand: "", imageModel: "auto", videoModel: "seedance_2_5", useModels: false, boardApproved: false, logo: null, legal: "", endText: "", music: null, uploaded: {},
     products: [], models: [], outfits: [], refs: [], shots: [], costs: [], exports: [],
   };
 }
@@ -123,7 +125,7 @@ async function loadProjects() {
   projects = (await Promise.all(keys.map(k => DB.get("projects", k)))).filter(Boolean).sort((a, b) => (b.updated || b.created) - (a.updated || a.created));
   const last = localStorage.getItem("zm-last");
   P = projects.find(p => p.id === last) || projects[0] || null;
-  for (const p of projects) { if (!MODELS.image[p.imageModel]) p.imageModel = "grok_image_2"; if (!MODELS.video[p.videoModel]) p.videoModel = "seedance_2_5"; p.boardApproved ??= false; p.useModels ??= p.models.length > 0; }
+  for (const p of projects) { if (!MODELS.image[p.imageModel] || p.imageModel === "nano_banana_pro") p.imageModel = "auto"; if (!MODELS.video[p.videoModel]) p.videoModel = "seedance_2_5"; p.boardApproved ??= false; p.useModels ??= p.models.length > 0; }
 }
 function setPath(obj, path, val) { const ks = path.split("."); let o = obj; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks.at(-1)] = val; }
 const byId = (arr, id) => arr.find(x => x.id === id);
