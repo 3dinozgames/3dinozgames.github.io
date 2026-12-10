@@ -68,7 +68,7 @@ async function planStoryboard() {
     content.push({ type: "text", text: `Person ${i}: ${m.name || ""} ${m.desc || ""}. Outfit (locked for every shot): ${outfitText(o) || (o?.desc || "as in outfit photo") + (op ? `, wearing product \"${op.name}\"` : "")}` });
     if (m.sheet || m.photo) content.push(imgPart(await blobB64(m.sheet || m.photo))); if (o?.img) content.push(imgPart(await blobB64(o.img))); }
   refsToContent(content); await moodToContent(content);
-  content.push({ type: "text", text: `Brief (Turkish, from the client): ${w.brief}${w.interp ? `\nCONFIRMED CREATIVE DIRECTION (the client approved exactly this; follow it): ${w.interp.text} — ${w.interp.brief_en || ""}` : ""}
+  content.push({ type: "text", text: `Brief (Turkish, from the client): ${w.brief}${w.interp ? `\nCONFIRMED CREATIVE DIRECTION (the client approved exactly this; follow every detail): ${w.interp.text}\n${w.interp.richEdited ? `Detailed prompt, edited by the client (authoritative):\n${w.interp.rich}` : w.interp.brief_en || w.interp.rich || ""}` : ""}
 Brand: ${P.brand || "-"} · Platform/format: ${P.platform ? PLATFORMS[P.platform].name + " " + (P.placement || "") : ""} ${P.format} · Total duration: ${P.duration} s (end card 2 s included)
 People in the ad: ${P.useModels && P.models.length ? `yes — use the listed people (by index in "people") in most shots, wearing their locked outfit and the product; mix full-body, mid and product close-up shots` : "no — product only, no people or hands"}
 Claims the client already confirmed (use these if relevant): ${JSON.stringify(verifiedClaims())}
@@ -160,7 +160,7 @@ async function runVideos() {
   try { w.stage = "video"; save(); step = "w3"; render();
     await pool(w.shots.filter(s => !s.video), 4, ws => makeVideo(ws, wzRender));
     if (w.shots.some(s => !s.video)) throw new Error("Bazı sahnelerin videosu üretilemedi; sahnenin yanındaki 'Tekrar dene' ile yeniden deneyin.");
-    const weak = w.shots.filter(s => s.videoChecked !== false && (s.videoScore ?? 10) < 7);
+    const weak = w.shots.filter(s => s.videoChecked === false || (s.videoScore ?? 10) < 7);
     if (weak.length && !w.forceEdit) { w.gate = weak.map(s => s.id); wlog(`${weak.length} sahne beklenen kaliteye ulaşmadı — montaj sizin kararınızı bekliyor`); ok = "gate"; return; }
     w.gate = null; w.forceEdit = false;
     syncShots(); wlog("Montaj yapılıyor (Kampanya şablonu)…"); w.status = "montaj"; w.phase = "edit"; wzRender();
@@ -319,8 +319,8 @@ function secVideo() { const w = W(); const fin = w.final || (P.isDemo ? P.export
       ${(P.exports || []).filter(x => x.blob !== fin && x.fmt !== P.format).map(x => `<div class="row" style="margin-top:8px"><b>${x.fmt}</b><span class="muted small">${x.W}×${x.H}</span><div class="grow"></div><button class="ghost" data-act="download" data-b="${x.blob}" data-n="${esc(fileName(x.fmt))}">İndir</button></div>`).join("")}
       <label>Başka boyutta çıkar</label><div class="row">${others.map(f => `<button class="sm ghost" data-act="wzFmt" data-f="${f}">${f}</button>`).join("")}</div></div>
     ${demo ? "" : `<button class="ghost sm" data-act="wzBackBoard" style="margin-top:12px">Storyboard'a dön ve sahneleri değiştir</button>`}</div></div>` : ""}
-  ${w.gate?.length && !wzBusy && !fin ? `<div class="card gatecard"><h3 style="margin:0 0 6px;color:#ffd27a">${w.gate.length} sahne beklenen kaliteye ulaşmadı</h3><p class="muted small" style="margin:0 0 10px">Bu yüzden montajı otomatik yapmadım. Aşağıda sorunlu sahneleri izleyin: beğenmediğinizi notla yeniden üretin ya da yine de montajlayın.</p>
-    ${w.shots.map((s, i) => w.gate.includes(s.id) ? `<div class="small" style="margin:4px 0"><b>${i + 1}. ${esc(s.title)}</b> — ${s.videoScore}/10${s.videoIssues ? ": " + esc(s.videoIssues) : ""}</div>` : "").join("")}
+  ${w.gate?.length && !wzBusy && !fin ? `<div class="card gatecard"><h3 style="margin:0 0 6px;color:#ffd27a">${w.gate.length} sahne onayınızı bekliyor</h3><p class="muted small" style="margin:0 0 10px">Bu yüzden montajı otomatik yapmadım. Aşağıda sorunlu sahneleri izleyin: beğenmediğinizi notla yeniden üretin ya da yine de montajlayın.</p>
+    ${w.shots.map((s, i) => w.gate.includes(s.id) ? `<div class="small" style="margin:4px 0"><b>${i + 1}. ${esc(s.title)}</b> — ${s.videoChecked === false ? "otomatik kontrol edilemedi, lütfen izleyin" : `${s.videoScore}/10${s.videoIssues ? ": " + esc(s.videoIssues) : ""}`}</div>` : "").join("")}
     <div class="row" style="margin-top:10px"><button class="ghost" data-act="wzForceEdit">Yine de montajla</button></div></div>` : ""}
   <details class="wzdet" id="vdet" ${!fin || vDetOpen || vRedo != null || W().gate?.length ? "open" : ""}><summary>Sahne videoları</summary><div class="sbgrid" style="margin-top:10px;--ar:${(P.format || "9:16").replace(":", " / ")}">${w.shots.map((s, i) => `<div class="card sbcard ${(s.video && s.videoChecked === false && !w.userOK && !demo) || w.gate?.includes(s.id) ? "unchk" : ""}"><div class="sbimg">${s.video ? `<video data-blob="${s.video}" data-poster="${s.frame || ""}" muted loop playsinline controls></video>` : s.frame ? `<img data-blob="${s.frame}">` : ""}</div>
     <div class="row" style="flex-wrap:nowrap;margin-top:8px"><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div>${s.video ? (s.videoChecked === false && !demo ? `<span class="tag warn">kontrol edilemedi</span>` : `<span class="tag ok">hazır</span>`) : `<span class="tag">${esc(s.status || "bekliyor")}</span>`}</div>
@@ -821,16 +821,19 @@ async function interpretBrief() {
 People/models in the ad: ${P.useModels && P.models.length ? "yes" : "no"} · Format ${P.format} · ${P.duration} s
 Before anything is generated, confirm with the client what they mean, like a search engine's "Did you mean…?". Be short and concrete.
 Also judge feasibility with today's image-to-video models. If the literal brief is likely to fail (e.g. objects moving with no body, readable text in motion, complex hand interaction, liquids, crowds), say so in one short Turkish sentence in "risk" and put the safest version that still delivers the same feeling FIRST, marked recommended. If the brief is clear and safe, give just one option.
-IMPORTANT: write "risk", "label" and "text" in the SAME LANGUAGE the client's brief is written in (Turkish brief → Turkish, English brief → English, etc.).
-Return ONLY JSON {"risk":"one short sentence or empty","options":[{"label":"2-4 words","text":"one or two short sentences: what the viewer will see","recommended":true,"brief_en":"EN creative direction for the director: subject, how it moves physically, framing, mood, setting"}]} (max 3 options)` });
-  const r = await claudeJSON(content, { system: DIRECTOR_RULES, maxTokens: 2000 });
+For EVERY option also write "rich": a full, professional, richly detailed ad prompt that expands the client's short brief so nothing important is left to chance — the kind a senior commercial director would hand to a production team. Fill every gap the client left with concrete, physically plausible choices that steer AWAY from the known failure modes. Use these headed sections, each 1-3 full sentences:
+Konu ve ürün (what exactly is on screen, product details that must be exact, main vs secondary products) · Hareket ve fizik (how things move frame to frame, weight, contact with the ground, speed/rhythm — be very specific) · Kamera (height, lens feel, angle, movement per moment) · Mekân (place, surfaces, background, time of day) · Işık ve renk (light direction/quality, palette, mood) · Tempo ve kurgu (pacing, rough beat structure for ${P.duration} s) · Kaçınılacaklar (concrete negatives: e.g. floating, hopping, sliding, extra shoes, wrong left/right, warped logo, glowing parts, text).
+Translate the section titles into the brief's language. 150-260 words per option. If the client added mood images/videos, describe what you take from them.
+IMPORTANT: write "risk", "label", "text" and "rich" in the SAME LANGUAGE the client's brief is written in (Turkish brief → Turkish, English brief → English, etc.).
+Return ONLY JSON {"risk":"one short sentence or empty","options":[{"label":"2-4 words","text":"one or two short sentences: what the viewer will see","recommended":true,"rich":"the detailed sectioned prompt, sections separated by \\n","brief_en":"the same detailed prompt in English for the director (all sections, 150-260 words)"}]} (max 3 options)` });
+  const r = await claudeJSON(content, { system: DIRECTOR_RULES, maxTokens: 7000 });
   w.interpAsk = { risk: r.risk || "", options: (r.options || []).slice(0, 3), for: w.brief }; save();
 }
 function interpCard() { const w = W(), a = w.interpAsk; if (!a) return "";
   return `<div class="card interp"><div class="qt" style="margin-bottom:4px">${step === "s_brief" ? "Prompt hazır, lütfen kontrol ediniz" : "Bunu mu demek istediniz?"}</div>${step === "s_brief" ? `<div class="small muted" style="margin:-2px 0 6px">Bunu mu demek istediniz? Doğru olanı seçin.</div>` : ""}
     <div class="small muted" style="margin-bottom:12px">Tarifiniz: “${esc(w.brief)}”</div>
     ${a.risk ? `<div class="warnbox" style="margin-bottom:12px">⚠ ${esc(a.risk)}</div>` : ""}
-    <div class="iopts">${a.options.map((o, i) => `<button class="iopt" data-act="${step === "s_brief" ? "wzInterpOK" : "wzInterp"}" data-i="${i}"><b>${esc(o.label)}${o.recommended && a.options.length > 1 ? ` <span class="tag ok">önerilen</span>` : ""}</b><span>${esc(o.text)}</span><em>Evet, bunu kastettim →</em></button>`).join("")}</div>
+    <div class="iopts">${a.options.map((o, i) => `<button class="iopt" data-act="${step === "s_brief" ? "wzInterpOK" : "wzInterp"}" data-i="${i}"><b>${esc(o.label)}${o.recommended && a.options.length > 1 ? ` <span class="tag ok">önerilen</span>` : ""}</b><span>${esc(o.text)}</span>${o.rich ? `<div class="richprev">${esc(o.rich).replace(/\n/g, "<br>")}</div>` : ""}<em>Evet, bunu kastettim →</em></button>`).join("")}</div>
     <div class="row" style="margin-top:12px"><span class="small muted">Hiçbiri değil mi?</span><button class="sm ghost" data-act="briefEdit">Tarifi düzelt</button></div></div>`; }
 let interpBusy = false;
 async function askInterp() { const w = W(); interpBusy = true; render();
@@ -858,6 +861,7 @@ VIEWS.s_brief = () => { const w = W(); const a = w.interpAsk; const confirmed = 
   if (briefBusy) body = `<div class="card planload">${drawLoader("Prompt hazırlanıyor…")}</div>`;
   else if (confirmed && !briefEditing) body = `<div class="card"><div class="qt" style="margin-bottom:6px">Tarifiniz</div><div class="muted">“${esc(w.brief)}”</div>
       <div class="okbox" style="margin-top:14px"><b>✓ ${esc(w.interp.label)}</b><div>${esc(w.interp.text)}</div></div>
+      ${w.interp.rich ? `<label style="margin-top:14px">Zenginleştirilmiş prompt <span class="muted">— storyboard ve videolar buna göre üretilir; isterseniz düzenleyin</span></label><textarea id="richEdit" class="richedit">${esc(w.interp.rich)}</textarea>` : ""}
       <div class="row" style="margin-top:12px"><button class="sm ghost" data-act="briefEdit">Tarifi değiştir</button>${a?.options?.length > 1 ? `<button class="sm ghost" data-act="briefReask">Diğer seçenekleri gör</button>` : ""}</div></div>` + navBar("s_brief", true);
   else if (asked) body = interpCard();
   else body = `<div class="card"><textarea id="wzBrief" style="min-height:150px" placeholder="Nerede geçsin, nasıl bir hava olsun, ürün nasıl görünsün, ne olsun? Birkaç cümle yeterli. Hangi dilde yazarsanız öneriler de o dilde gelir.">${esc(w.brief || "")}</textarea>
@@ -944,3 +948,5 @@ Object.assign(ACTS, {
   moodLink: () => addMoodLink($("#moodUrl")?.value),
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "moodUrl") { e.preventDefault(); addMoodLink(e.target.value); } });
+
+document.addEventListener("input", e => { if (e.target.id !== "richEdit") return; const w = W(); if (!w.interp) return; w.interp.rich = e.target.value; w.interp.richEdited = true; save(); });
