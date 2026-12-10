@@ -113,7 +113,7 @@ const MOVE_EN = {
 function newProject(name = "Yeni proje") {
   return {
     id: "p_" + uid(), name, created: Date.now(), format: "9:16", duration: 15, setting: "", style: "photoreal cinematic commercial, natural light",
-    brand: "", imageModel: "auto", videoModel: "seedance_2_5", useModels: false, boardApproved: false, logo: null, legal: "", endText: "", music: null, uploaded: {},
+    brand: "", imageModel: "auto", videoModel: "seedance_2_5", useModels: false, editStyle: "campaign", badgeColor: "#1f5a3d", boardApproved: false, logo: null, legal: "", endText: "", music: null, uploaded: {},
     products: [], models: [], outfits: [], refs: [], shots: [], costs: [], exports: [],
   };
 }
@@ -132,7 +132,7 @@ async function buildDemo(id, mf) {
   const p = newProject(mf.name); if (id) p.id = id;
   Object.assign(p, { isDemo: true, demoVersion: mf.version, brand: mf.brand, platform: "instagram", placement: "reels", format: "9:16", duration: mf.duration, useModels: false,
     setting: mf.setting, logo, logoInfo: logo ? { transparent: true, w: 132, h: 95 } : null, logo2, logo2Info: logo2 ? { transparent: true, w: 292, h: 84 } : null,
-    logoPos: "tr", logoSize: 18, music, endText: mf.endText, legal: mf.legal, boardApproved: !!mf.approved, approvedAt: Date.now() });
+    logoPos: "tr", logoSize: 22, editStyle: "campaign", badgeColor: "#1f5a3d", endDur: 2, music, endText: mf.endText, legal: mf.legal, boardApproved: !!mf.approved, approvedAt: Date.now() });
   const prodId = uid();
   p.products = [{ id: prodId, name: mf.product.name, desc: mf.product.desc, img: boot, imgs: boot ? [boot] : [], cutout: null, claims: mf.product.claims.map(c => ({ ...c })) }];
   p.shots = mf.shots.map((s, k) => { const t = takes[k] ? { id: uid(), mode: "final", status: "hazır", blob: takes[k], len: s.takeLen || 5, t: Date.now() } : null;
@@ -309,13 +309,70 @@ async function makeRefClip(ref, s) {
 /* ---------- kaplama (overlay) çizimi ---------- */
 async function loadImg(id) { if (!id) return null; const img = new Image(); img.src = await blobURL(id); await img.decode(); return img; }
 function wrap(ctx, text, maxW) { const words = text.split(/\s+/); const lines = []; let l = ""; for (const w of words) { const t = l ? l + " " + w : w; if (ctx.measureText(t).width > maxW && l) { lines.push(l); l = w; } else l = t; } if (l) lines.push(l); return lines; }
+/* ---------- kurgu şablonları ----------
+   "campaign": onaylanan Lumberjack/Instreet reklamındaki yerleşim — mağaza logosu sağ üstte, iddia rozeti altında,
+   marka logosu alt ortada, alt bilgi koyu bantta, kapanışta hareketli arka plan üstünde büyük logo + slogan + marka.
+   Katmanlar: static (sahne boyunca sabit), fade (sahne başında yumuşakça belirir), end (kapanış kartı). */
+const FONT = "Montserrat, Inter, Arial, sans-serif";
+function paintOverlay(x, W, H, opts = {}, logo, logo2) {
+  if ((P.editStyle || "campaign") === "simple") { if (opts.layer === "fade") return; return paintSimple(x, W, H, opts, logo, logo2); }
+  return paintCampaign(x, W, H, opts, logo, logo2);
+}
+function fitImg(img, maxW, maxH) { let w = maxW, h = w * img.height / img.width; if (h > maxH) { h = maxH; w = h * img.width / img.height; } return [w, h]; }
+function shadowed(x, fn, blur, alpha = 0.55) { x.save(); x.shadowColor = `rgba(0,0,0,${alpha})`; x.shadowBlur = blur; x.shadowOffsetY = blur / 4; fn(); x.restore(); }
+function badgeIcon(claim) { const c = (claim || "").toLocaleLowerCase("tr"); if (/su |su$|geçirmez|water|yağmur|ıslan|nem/.test(c)) return "drops"; if (/kar|soğuk|kış|termal|ısı|sıcak/.test(c)) return "snow"; if (/hafif|light/.test(c)) return "feather"; return "check"; }
+function drawIcon(x, kind, cx, cy, s) {
+  x.save(); x.fillStyle = "#fff"; x.strokeStyle = "#fff"; x.lineCap = "round"; x.lineJoin = "round";
+  const drop = (dx, dy, r) => { x.beginPath(); x.moveTo(dx, dy - r * 1.7); x.bezierCurveTo(dx + r * 0.2, dy - r * 1.1, dx + r, dy - r * 0.4, dx + r, dy + r * 0.15); x.arc(dx, dy + r * 0.15, r, 0, Math.PI); x.bezierCurveTo(dx - r, dy - r * 0.4, dx - r * 0.2, dy - r * 1.1, dx, dy - r * 1.7); x.fill(); };
+  if (kind === "drops") { drop(cx - s * 0.42, cy, s * 0.42); drop(cx + s * 0.42, cy + s * 0.08, s * 0.36); }
+  else if (kind === "snow") { x.lineWidth = s * 0.14; for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * s, cy + Math.sin(a) * s); x.stroke(); } }
+  else if (kind === "feather") { x.lineWidth = s * 0.14; x.beginPath(); x.moveTo(cx - s * 0.7, cy + s * 0.7); x.quadraticCurveTo(cx + s * 0.9, cy + s * 0.2, cx + s * 0.6, cy - s * 0.9); x.quadraticCurveTo(cx - s * 0.3, cy - s * 0.4, cx - s * 0.7, cy + s * 0.7); x.stroke(); }
+  else { x.lineWidth = s * 0.2; x.beginPath(); x.moveTo(cx - s * 0.6, cy); x.lineTo(cx - s * 0.15, cy + s * 0.45); x.lineTo(cx + s * 0.65, cy - s * 0.5); x.stroke(); }
+  x.restore();
+}
+function legalBar(x, W, H, u) {
+  if (!P.legal) return 0;
+  const fs = Math.round(Math.max(15, 21 * u)); x.font = `700 ${fs}px ${FONT}`; const lines = wrap(x, P.legal, W * 0.92); const lh = fs * 1.35; const bh = lines.length * lh + fs * 0.9;
+  x.fillStyle = "rgba(10,12,10,.78)"; x.fillRect(0, H - bh, W, bh); x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle";
+  lines.forEach((ln, i) => x.fillText(ln, W / 2, H - bh + fs * 0.45 + lh * (i + 0.5))); x.textBaseline = "alphabetic"; return bh;
+}
+function paintCampaign(x, W, H, { claim, end, layer = "all" } = {}, logo, logo2) {
+  const u = Math.min(W, H) / 1080, vert = H > W;
+  const store = logo2 || logo, brand = logo2 ? logo : null;   // ikinci logo varsa o mağaza (köşe), ana logo marka (alt orta)
+  const top = vert ? H * 0.085 : H * 0.045, side = W * (vert ? 0.06 : 0.045);
+  if (end) {
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "rgba(20,28,20,.55)"); g.addColorStop(0.55, "rgba(20,28,20,.62)"); g.addColorStop(1, "rgba(8,10,8,.9)"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    let y = vert ? H * 0.36 : H * 0.36;
+    if (store) { const [w, h] = fitImg(store, W * (vert ? 0.72 : 0.5), H * (vert ? 0.14 : 0.26)); shadowed(x, () => x.drawImage(store, (W - w) / 2, y - h / 2, w, h), 30 * u); y += h / 2 + 34 * u; }
+    if (P.endText) { const fs = Math.round(46 * u); x.font = `800 ${fs}px ${FONT}`; x.fillStyle = "#fff"; x.textAlign = "center"; shadowed(x, () => wrap(x, P.endText, W * 0.84).forEach((ln, i) => x.fillText(ln, W / 2, y + fs + i * fs * 1.2)), 16 * u, 0.6); }
+    if (brand) { const [w, h] = fitImg(brand, W * 0.26, H * (vert ? 0.075 : 0.11)); const by = H * (vert ? 0.74 : 0.8) - h / 2; shadowed(x, () => x.drawImage(brand, (W - w) / 2, by, w, h), 12 * u); }
+    legalBar(x, W, H, u); return;
+  }
+  if (layer === "all" || layer === "static") {
+    if (store && (P.logoPos || "tr") !== "none") { const pos = P.logoPos || "tr"; const [w, h] = fitImg(store, W * (P.logoSize || 22) / 100 * (vert ? 1.25 : 0.9), H * 0.07);
+      const lx = pos[1] === "r" ? W - w - side : side, ly = pos[0] === "t" ? top : H * (vert ? 0.78 : 0.82) - h;
+      x.globalAlpha = (P.logoOpacity ?? 100) / 100; shadowed(x, () => x.drawImage(store, lx, ly, w, h), 14 * u); x.globalAlpha = 1; }
+    legalBar(x, W, H, u);
+  }
+  if (layer === "all" || layer === "fade") {
+    const pos = P.logoPos || "tr"; const right = pos === "none" || pos[1] === "r";
+    if (claim) { const r = 80 * u; const cx = right ? W - side - r : side + r; const cy = top + (store ? H * 0.07 : 0) + r + 22 * u;
+      shadowed(x, () => { x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fillStyle = P.badgeColor || "#1f5a3d"; x.fill(); }, 18 * u, 0.45);
+      x.beginPath(); x.arc(cx, cy, r - 3 * u, 0, Math.PI * 2); x.lineWidth = 5 * u; x.strokeStyle = "#fff"; x.stroke();
+      drawIcon(x, badgeIcon(claim), cx, cy - r * 0.32, r * 0.3);
+      const fs = Math.round(19 * u); x.font = `800 ${fs}px ${FONT}`; x.fillStyle = "#fff"; x.textAlign = "center";
+      let lines = wrap(x, claim.toLocaleUpperCase("tr"), r * 1.45).slice(0, 3); lines.forEach((ln, i) => x.fillText(ln, cx, cy + r * 0.18 + i * fs * 1.15 + (lines.length === 1 ? fs * 0.5 : 0))); }
+    if (brand) { const [w, h] = fitImg(brand, W * (vert ? 0.2 : 0.12), H * (vert ? 0.06 : 0.1)); const by = H * (vert ? 0.79 : 0.87) - h; shadowed(x, () => x.drawImage(brand, (W - w) / 2, by, w, h), 12 * u); }
+  }
+}
 async function drawOverlay(W, H, opts = {}) {
   const c = document.createElement("canvas"); c.width = W; c.height = H;
+  try { await document.fonts.load(`800 40px Montserrat`); await document.fonts.load(`700 20px Montserrat`); } catch { }
   paintOverlay(c.getContext("2d"), W, H, opts, await loadImg(P.logo), await loadImg(P.logo2));
   return new Promise(r => c.toBlob(r, "image/png"));
 }
 /* kaplamayı verilen bağlama eşzamanlı çizer (önizleme anında güncellenir) */
-function paintOverlay(x, W, H, { claim, end } = {}, logo, logo2) {
+function paintSimple(x, W, H, { claim, end } = {}, logo, logo2) {
   const u = Math.min(W, H) / 1080;
   const top = Math.max(60 * u, H * (H > W ? 0.09 : 0.05)), side = Math.max(40 * u, W * 0.05), bottomSafe = H * (H > W ? 0.80 : 0.86);
   if (end) {
@@ -349,19 +406,25 @@ async function exportVideo(fmt, scale, onProg) {
   await getFF(onProg);
   const list = []; const shots = P.shots.filter(s => s.chosen);
   if (!shots.length) throw new Error("Seçili çekim yok. Üretim adımında her sahne için bir çekim seçin.");
+  const png = async (name, opts) => ff.writeFile(name, new Uint8Array(await (await drawOverlay(W, H, opts)).arrayBuffer()));
+  const enc = ["-an", "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p"];
   for (let i = 0; i < shots.length; i++) {
-    const s = shots[i]; const take = byId(s.takes, s.chosen); onProg(`Sahne ${i + 1}/${shots.length} işleniyor…`);
-    await writeBlob("in.mp4", take.blob); await ff.writeFile("ov.png", new Uint8Array(await (await drawOverlay(W, H, { claim: s.claim })).arrayBuffer()));
+    const s = shots[i]; const take = byId(s.takes, s.chosen); onProg(`Sahne ${i + 1}/${shots.length} işleniyor…`); const d = String(s.dur);
+    await writeBlob("in.mp4", take.blob); await png("os.png", { claim: s.claim, layer: "static" }); await png("of.png", { claim: s.claim, layer: "fade" });
     const fr = s.frame?.[fmt] || {}; const fl = frameFilter(W, H, fr.mode || "cover", fr.ox ?? 0.5, fr.oy ?? 0.5);
-    const fade = i === 0 ? `,fade=t=in:st=0:d=0.25` : "";
-    await ffRun(["-ss", String(s.trimIn || 0), "-t", String(s.dur), "-i", "in.mp4", "-i", "ov.png", "-filter_complex", `[0:v]${fl},fps=30,setsar=1[v];[v][1:v]overlay=0:0${fade},format=yuv420p[o]`, "-map", "[o]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", `s${i}.mp4`]);
+    const first = i === 0 ? ",fade=t=in:st=0:d=0.25" : "";
+    await ffRun(["-ss", String(s.trimIn || 0), "-t", d, "-i", "in.mp4", "-loop", "1", "-framerate", "30", "-t", d, "-i", "os.png", "-loop", "1", "-framerate", "30", "-t", d, "-i", "of.png",
+      "-filter_complex", `[0:v]${fl},fps=30,setsar=1[v];[v][1:v]overlay=0:0[a];[2:v]format=rgba,fade=in:st=0.05:d=0.3:alpha=1[f];[a][f]overlay=0:0${first},format=yuv420p[o]`, "-map", "[o]", "-t", d, ...enc, `s${i}.mp4`]);
     list.push(`file 's${i}.mp4'`);
   }
-  if (P.logo || P.logo2 || P.endText) {
+  const endDur = P.logo || P.logo2 || P.endText ? (P.endDur || 2) : 0;
+  if (endDur) {
     onProg("Kapanış kartı…"); const last = shots.at(-1); const take = byId(last.takes, last.chosen);
-    await writeBlob("in.mp4", take.blob); await ff.writeFile("ov.png", new Uint8Array(await (await drawOverlay(W, H, { end: true })).arrayBuffer()));
-    const fr = last.frame?.[fmt] || {};
-    await ffRun(["-sseof", "-0.1", "-i", "in.mp4", "-i", "ov.png", "-filter_complex", `[0:v]trim=end_frame=1,${frameFilter(W, H, fr.mode || "cover", fr.ox ?? 0.5, fr.oy ?? 0.5)},boxblur=8:1,setsar=1,loop=-1:1,trim=duration=2,fps=30[v];[v][1:v]overlay=0:0,fade=t=out:st=1.7:d=0.3,format=yuv420p[o]`, "-map", "[o]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "end.mp4"]);
+    await writeBlob("in.mp4", take.blob); await png("oe.png", { end: true });
+    const fr = last.frame?.[fmt] || {}; const ss = Math.max(0, (take.len || 5) - endDur - 0.15);
+    await ffRun(["-ss", String(ss), "-t", String(endDur + 0.1), "-i", "in.mp4", "-loop", "1", "-framerate", "30", "-t", String(endDur), "-i", "oe.png",
+      "-filter_complex", `[0:v]${frameFilter(W, H, fr.mode || "cover", fr.ox ?? 0.5, fr.oy ?? 0.5)},fps=30,setsar=1,boxblur=6:1,eq=brightness=-0.06:saturation=0.85,tpad=stop_mode=clone:stop_duration=${endDur}[v];[1:v]format=rgba,fade=in:st=0:d=0.4:alpha=1[e];[v][e]overlay=0:0,fade=t=out:st=${endDur - 0.3}:d=0.3,format=yuv420p[o]`,
+      "-map", "[o]", "-t", String(endDur), ...enc, "end.mp4"]);
     list.push("file 'end.mp4'");
   }
   await ff.writeFile("list.txt", list.join("\n"));
@@ -370,13 +433,13 @@ async function exportVideo(fmt, scale, onProg) {
   let out = "cat.mp4";
   if (P.music) {
     onProg("Müzik ekleniyor…"); await writeBlob("music", P.music);
-    const total = shots.reduce((a, s) => a + +s.dur, 0) + (P.logo || P.endText ? 2 : 0);
-    await ffRun(["-i", "cat.mp4", "-i", "music", "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", `afade=t=out:st=${Math.max(0, total - 1)}:d=1,loudnorm=I=-16`, "-c:a", "aac", "-b:a", "160k", "-t", String(total), "final.mp4"]);
+    const total = shots.reduce((a, s) => a + +s.dur, 0) + endDur;
+    await ffRun(["-i", "cat.mp4", "-i", "music", "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", `atrim=0:${total},afade=t=out:st=${Math.max(0, total - 0.7)}:d=0.7,loudnorm=I=-14:TP=-1.5`, "-c:a", "aac", "-b:a", "192k", "-t", String(total), "final.mp4"]);
     out = "final.mp4";
   }
   const blob = await readOut(out);
-  for (const f of ["in.mp4", "ov.png", "list.txt", "music", "cat.mp4", "end.mp4", ...shots.map((_, i) => `s${i}.mp4`)]) await ff.deleteFile(f).catch(() => {});
-  const id = await putBlob(blob); P.exports.unshift({ id: uid(), blob: id, fmt, W, H, t: Date.now() }); save();
+  for (const f of ["in.mp4", "os.png", "of.png", "oe.png", "list.txt", "music", "cat.mp4", "end.mp4", ...shots.map((_, i) => `s${i}.mp4`)]) await ff.deleteFile(f).catch(() => {});
+  const id = await putBlob(blob); P.exports.unshift({ id: uid(), blob: id, fmt, W, H, t: Date.now(), note: `${(P.editStyle || "campaign") === "simple" ? "Sade" : "Kampanya"} şablonu · ${fmt}` }); save();
   return id;
 }
 
@@ -479,6 +542,9 @@ const VIEWS = {
           <div style="flex:1;min-width:0">${P.logoInfo ? (P.logoInfo.transparent ? `<div class="okline">✓ Logo hazır</div>` : `<div class="badline">Logonun arka planı var</div><button data-act="clearBg" data-k="logo" style="margin-top:6px">Arka planı temizle</button>`) : `<div class="muted">Şeffaf PNG en iyisidir. Videolar genelde koyu olduğu için logonun beyaz versiyonu daha iyi okunur.</div>`}
             ${P.logoInfo && P.logoInfo.w < 800 ? `<div class="badline" style="margin-top:6px">Çözünürlük düşük, daha büyük dosya önerilir</div>` : ""}
             ${P.logo ? `<button class="danger sm" data-act="rmLogo" data-k="logo" style="margin-top:8px">Kaldır</button>` : ""}</div></div>
+        <label>Kurgu stili</label>
+        <div class="choice">${[["campaign", "Kampanya", "Mağaza logosu köşede, iddialar rozet, marka logosu altta, hareketli kapanış"], ["simple", "Sade", "Tek logo köşede, iddialar yazı bandı"]].map(([v, t, d]) => `<button data-act="setStyle" data-v="${v}" class="${(P.editStyle || "campaign") === v ? "on" : ""}"><b>${t}</b><small>${d}</small></button>`).join("")}</div>
+        ${(P.editStyle || "campaign") === "campaign" ? `<label>Rozet rengi</label><div class="row">${["#1f5a3d", "#0f2f6b", "#8a1c1c", "#111111", "#f44c04"].map(c => `<button data-act="lset" data-k="badgeColor" data-v="${c}" class="swatch ${(P.badgeColor || "#1f5a3d") === c ? "on" : ""}" style="background:${c}"></button>`).join("")}</div>` : ""}
         <label>Logo nerede dursun?</label>
         <div class="corners">${[["tl", "↖ Sol üst"], ["tr", "Sağ üst ↗"], ["bl", "↙ Sol alt"], ["br", "Sağ alt ↘"]].map(([v, t]) => `<button data-act="lset" data-k="logoPos" data-v="${v}" class="${(P.logoPos || "tr") === v ? "on" : ""}">${t}</button>`).join("")}</div>
         <button data-act="lset" data-k="logoPos" data-v="none" class="wide ${P.logoPos === "none" ? "on" : ""}">Sahnelerde gösterme, sadece kapanışta</button>
@@ -787,7 +853,8 @@ const ACTS = {
     else if (n < cur) { const extra = P.products.slice(n); if (extra.some(p => p.img) && !confirm(`Son ${cur - n} kutucuktaki yüklü ürünler silinecek. Devam edilsin mi?`)) return; unapprove(); P.products = P.products.slice(0, n); }
     save(); render(); },
   rmAngle: el => { const p = P.products[el.dataset.i]; p.imgs.splice(+el.dataset.j, 1); p.img = p.imgs[0] || null; p.cutout = null; save(); render(); },
-  lset: el => { P[el.dataset.k] = isNaN(+el.dataset.v) ? el.dataset.v : +el.dataset.v; save();
+  setStyle: el => { P.editStyle = el.dataset.v; save(); render(); },
+  lset: el => { P[el.dataset.k] = isNaN(+el.dataset.v) || el.dataset.v.startsWith("#") ? el.dataset.v : +el.dataset.v; save();
     document.querySelectorAll(`[data-act=lset][data-k=${el.dataset.k}]`).forEach(b => b.classList.toggle("on", b === el)); paintPrev(); },
   useModels: el => { const v = el.dataset.v === "true"; if (P.useModels !== v) { P.useModels = v; unapprove(); } save(); render(); },
   mpick: el => { P[el.dataset.k + "Model"] = el.dataset.v; P.showAdv = true; save(); render(); },
@@ -859,7 +926,7 @@ function paintPrev() {
   const w = Math.round(W * sc), h = Math.round(H * sc); if (cv.width !== w) { cv.width = w; cv.height = h; } const x = cv.getContext("2d");
   const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#5a6b7c"); g.addColorStop(1, "#2a2f26"); x.fillStyle = g; x.fillRect(0, 0, w, h);
   if (prevImgs.bg) { const b = prevImgs.bg; const s = Math.min(w * 0.8 / b.width, h * 0.45 / b.height); x.drawImage(b, (w - b.width * s) / 2, h * 0.42 - b.height * s / 2, b.width * s, b.height * s); }
-  x.save(); x.scale(sc, sc); paintOverlay(x, W, H, prevMode === "end" ? { end: true } : { claim: "Örnek iddia" }, prevImgs.logo, prevImgs.logo2); x.restore();
+  x.save(); x.scale(sc, sc); paintOverlay(x, W, H, prevMode === "end" ? { end: true } : { claim: P.products.flatMap(p => p.claims || []).find(c => c.verified)?.text || "Su geçirmez" }, prevImgs.logo, prevImgs.logo2); x.restore();
   if (document.getElementById("safeGuide")?.checked && H > W) { x.save(); x.setLineDash([4, 4]); x.strokeStyle = "rgba(255,90,0,.9)"; x.lineWidth = 1; x.strokeRect(w * 0.05, h * 0.09, w * 0.9, h * 0.71); x.fillStyle = "rgba(255,90,0,.15)"; x.fillRect(0, 0, w, h * 0.09); x.fillRect(0, h * 0.8, w, h * 0.2); x.restore(); }
 }
 const tmpBlobs = new Map(); async function putBlobTemp(b) { const id = "tmp_" + uid(); urlCache.set(id, URL.createObjectURL(b)); return id; }
