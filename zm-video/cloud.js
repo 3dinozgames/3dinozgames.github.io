@@ -4,7 +4,7 @@
 "use strict";
 const SB_URL = "https://qpyojavkynsrjdsfldje.supabase.co";
 const SB_KEY = "sb_publishable_mC3Hj6ty8faP30kdGeNGsQ_ab6OQoeD";
-const USER_DOMAIN = "users.zmvideo.app";
+const toEmail = u => `3dinozgames+zm.${u}@gmail.com`; /* iç e-posta: kullanıcı adını Supabase hesabına bağlar, posta gönderilmez */
 
 const Cloud = {
   sb: null, jwt: null, user: null, me: null, uploaded: new Set(), q: new Map(), busy: false, state: "", failed: 0,
@@ -47,7 +47,7 @@ const Cloud = {
         try {
           if (setup) { const r = await fetch(S.proxy + "/auth/bootstrap", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: u, password: pw }) });
             const j = await r.json(); if (!r.ok) throw new Error(j.error || "Oluşturulamadı"); }
-          const { data, error } = await this.sb.auth.signInWithPassword({ email: `${u}@${USER_DOMAIN}`, password: pw });
+          const { data, error } = await this.sb.auth.signInWithPassword({ email: toEmail(u), password: pw });
           if (error) throw new Error(/invalid/i.test(error.message) ? "Kullanıcı adı ya da şifre yanlış." : error.message);
           this.jwt = data.session.access_token; this.user = data.user;
           if (!(await this.fetchMe())) { await this.sb.auth.signOut(); throw new Error("Bu hesap panele tanımlı değil."); }
