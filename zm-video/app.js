@@ -509,7 +509,9 @@ const VIEWS = {
     <div class="card row"><input type="text" id="newName" placeholder="Yeni proje adı, ör. Lumberjack kış reklamı" style="flex:1;min-width:240px"><button data-act="createProj">+ Yeni proje oluştur</button></div>
     ${projects.length ? `<div class="projgrid">${projects.map(p => { const [cls, st] = projStatus(p); const thumbs = (p.products || []).filter(x => x.img).slice(0, 3); const ex = p.exports?.[0];
       return `<div class="pcard ${p.isDemo ? "demo" : ""}" data-act="openProj" data-id="${p.id}">
-        <div class="pthumb">${ex ? `<video data-blob="${ex.blob}" muted playsinline preload="metadata"></video>` : thumbs.length ? thumbs.map(x => `<img data-blob="${x.cutout || x.img}">`).join("") : `<span class="muted">Görsel yok</span>`}</div>
+        <div class="pthumb">${(() => { const frames = [...(p.wz?.shots || []).map(x => x.frame), ...(p.shots || []).map(x => x.startFrame)].filter(Boolean);
+            const imgs = frames.length ? frames.slice(0, 3) : thumbs.map(x => x.cutout || x.img);
+            return imgs.length ? imgs.map(b => `<img data-blob="${b}">`).join("") + (ex ? `<span class="pvbadge">▶ Video hazır</span>` : "") : ex ? `<video data-blob="${ex.blob}" muted playsinline preload="auto"></video>` : `<span class="muted">Görsel yok</span>`; })()}</div>
         <div class="pbody"><div class="row" style="flex-wrap:nowrap">${p.isDemo ? `<span class="tag demo">ÖRNEK PROJE</span>` : ""}<b class="pname">${esc(p.name)}</b><div class="grow"></div><span class="tag ${cls}">${st}</span></div>
           <div class="muted small">${esc(p.brand || "Marka girilmedi")} · ${p.format} · ${p.duration} sn</div>
           <div class="muted small">${(p.products || []).filter(x => x.img).length} ürün · ${(p.shots || []).length} sahne · ${(p.exports || []).length} video</div>
