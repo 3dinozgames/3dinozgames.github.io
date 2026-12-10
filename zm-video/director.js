@@ -123,7 +123,7 @@ async function makeVideo(ws, rerender) {
     let id = k === (ws.vtries - 1) && ws.jobId && ws.resume ? ws.jobId : null; ws.resume = false;
     if (!id) { const startUrl = await uploadBlob(ws.frame); id = await submit("video", buildVideo(vm, { prompt, startUrl, refUrls: [], videoUrls: [], dur: gen, mode: "final" }), `Sahne: ${ws.title} video`, gen * vm.final); ws.jobId = id; ws.jobAt = Date.now(); save(); }
     let j; try { j = await waitResult(id, st => { ws.status = "video: " + ({ queued: "sırada", in_progress: "üretiliyor", processing: "üretiliyor" }[st] || st); rerender(); }, 15 * 60e3); }
-    catch (e) { ws.jobId = null; save(); if (k + 1 < MAX_VIDEO_TRIES) { wlog(`${ws.title}: ${e.message} — yeniden deneniyor`); continue; } throw e; }
+    catch (e) { ws.jobId = null; save(); if (e.message === LOW_CREDIT_MSG) throw e; if (k + 1 < MAX_VIDEO_TRIES) { wlog(`${ws.title}: ${e.message} — yeniden deneniyor`); continue; } throw e; }
     ws.jobId = null; const blob = await fetchToBlob(resultURL(j));
     ws.status = "video kontrol ediliyor"; save(); rerender();
     const times = [0.2, gen * 0.25, gen * 0.5, gen * 0.75, gen - 0.2]; let frames, duration;

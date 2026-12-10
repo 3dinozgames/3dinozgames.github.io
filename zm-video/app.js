@@ -162,11 +162,13 @@ function setPath(obj, path, val) { const ks = path.split("."); let o = obj; for 
 const byId = (arr, id) => arr.find(x => x.id === id);
 
 /* ---------- API (proxy) ---------- */
+const LOW_CREDIT_MSG = "Higgsfield API bakiyesi yetersiz. Panel, Higgsfield'ın API hesabını kullanır (uygulama kredilerinden ayrıdır): cloud.higgsfield.ai → Billing'den bakiye ekleyip 'Tekrar dene'ye basın.";
+const lowCredit = m => /credit balance is too low|insufficient (credit|balance|funds)|top up your balance|not enough credits/i.test(String(m || ""));
 async function api(path, { method = "GET", body } = {}) {
   if (!S.proxy || !AUTH()) throw new Error("Önce Bağlantı adımında proxy adresi ve uygulama anahtarını girin.");
   const r = await fetch(S.proxy + "/api" + path, { method, headers: { ...AH(), ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = { raw: t }; }
-  if (!r.ok) { const d = j?.detail || j?.error || t; throw new Error(r.status === 401 ? "Erişim anahtarı yanlış." : `Higgsfield: ${typeof d === "string" ? d : JSON.stringify(d)}`.slice(0, 300)); }
+  if (!r.ok) { const d = j?.detail || j?.error || t; const ds = typeof d === "string" ? d : JSON.stringify(d); if (lowCredit(ds) || r.status === 402) throw new Error(LOW_CREDIT_MSG); throw new Error(r.status === 401 ? "Erişim anahtarı yanlış." : `Higgsfield: ${ds}`.slice(0, 300)); }
   return j;
 }
 async function uploadBlob(id) {
@@ -195,7 +197,7 @@ async function waitResult(id, onTick, maxMs) { const t0 = Date.now();
     const j = await api(S.statusPath.replace("{id}", id));
     onTick?.(j.status);
     if (j.status === "completed") return j;
-    if (["failed", "nsfw", "canceled"].includes(j.status)) throw new Error("Üretim durumu: " + j.status + (j.error ? " — " + j.error : ""));
+    if (["failed", "nsfw", "canceled"].includes(j.status)) throw new Error(lowCredit(j.error) ? LOW_CREDIT_MSG : "Üretim durumu: " + j.status + (j.error ? " — " + j.error : ""));
     await sleep(i < 6 ? 3000 : 6000);
   }
   throw new Error("Zaman aşımı");
