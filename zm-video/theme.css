@@ -236,3 +236,7 @@ img.zoomable{cursor:zoom-in;transition:transform .2s}.sbimg:hover img.zoomable{t
 .sbico:hover{background:var(--or) !important;color:var(--ink) !important}.sbico.hf{background:rgba(209,254,23,.18) !important;border-color:rgba(209,254,23,.5) !important}
 .sbcard > .row{margin-top:4px !important}
 .sbimg{height:min(27vh,270px)}.sbhead{margin-bottom:8px}#sec-w2 .gobar{margin-top:4px}
+/* storyboard kareleri formatına göre, kırpılmadan */
+#sec-w2 .sbgrid{grid-template-columns:repeat(auto-fill,minmax(180px,240px));justify-content:start}
+#sec-w2 .sbimg{aspect-ratio:var(--ar,9 / 16);height:min(27vh,270px);width:auto;max-width:100%;margin:0 auto;background:#0E0E0E}
+#sec-w2 .sbimg img{object-fit:contain;width:100%;height:100%}
