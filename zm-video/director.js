@@ -168,7 +168,7 @@ function askNotify() { try { if ("Notification" in window && Notification.permis
 
 /* ---------- hazır manken kütüphanesi ---------- */
 let MODEL_LIB = [];
-fetch("models/library.json?v=2").then(r => r.ok ? r.json() : []).then(j => { MODEL_LIB = j.filter(x => x.url); if (step === "w1") render(); }).catch(() => {});
+fetch("models/library.json?v=3").then(r => r.ok ? r.json() : []).then(j => { MODEL_LIB = j.filter(x => x.url); if (step === "w1") render(); }).catch(() => {});
 
 /* ---------- tek sayfa stüdyo ---------- */
 const est = () => { const w = W(); const n = w.shots.length || 4; const vm = MODELS.video[P.videoModel] || MODELS.video.seedance_2_5; return { video: n * 5 * vm.final, min: Math.max(4, Math.round(n * 1.5 + 2)) }; };
