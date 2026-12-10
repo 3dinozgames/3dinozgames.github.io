@@ -238,3 +238,6 @@ nav a.done b{background:var(--ok);border-color:var(--ok);color:#000}
 a.bmlink{display:inline-block;background:var(--or);color:#fff;font-weight:700;padding:4px 12px;border-radius:99px;text-decoration:none;cursor:grab}
 .bmdet{margin:-6px 0 14px}.bmdet summary{font-size:13px;color:var(--mut);font-weight:500}.bmdet .bmbox{margin-top:8px}
 .slotbody{margin-top:4px}.sloted .pthumbs{margin-top:0}
+.refcard{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.refstrip{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:4px}.refstrip img{height:110px;border-radius:6px;flex:none}
+.addph.big{display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center}

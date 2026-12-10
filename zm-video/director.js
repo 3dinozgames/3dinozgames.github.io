@@ -61,7 +61,7 @@ async function planStoryboard() {
   if (P.useModels) for (const [i, m] of P.models.entries()) { const o = outfitFor(m.id); const op = o && byId(P.products, o.productId);
     content.push({ type: "text", text: `Person ${i}: ${m.name || ""} ${m.desc || ""}. Outfit (locked for every shot): ${outfitText(o) || (o?.desc || "as in outfit photo") + (op ? `, wearing product \"${op.name}\"` : "")}` });
     if (m.sheet || m.photo) content.push(imgPart(await blobB64(m.sheet || m.photo))); if (o?.img) content.push(imgPart(await blobB64(o.img))); }
-  if (w.refFrames?.length) { content.push({ type: "text", text: "Reference ad the client likes (sampled frames in order) — borrow its pacing, framing and camera language, never its brands, people or text:" }); w.refFrames.forEach(f => content.push(imgPart(f))); }
+  refsToContent(content);
   content.push({ type: "text", text: `Brief (Turkish, from the client): ${w.brief}
 Brand: ${P.brand || "-"} · Platform/format: ${P.platform ? PLATFORMS[P.platform].name + " " + (P.placement || "") : ""} ${P.format} · Total duration: ${P.duration} s (end card 2 s included)
 People in the ad: ${P.useModels && P.models.length ? `yes — use the listed people (by index in "people") in most shots, wearing their locked outfit and the product; mix full-body, mid and product close-up shots` : "no — product only, no people or hands"}
@@ -228,11 +228,11 @@ function panelModels(noToggle) {
         <div style="flex:1">${inp(`models.${i}.name`, m.name, "İsim")}<textarea data-bind="models.${i}.desc" style="min-height:90px;margin-top:6px" placeholder="Fotoğraf yoksa tarif edin: ör. 28 yaşında, kısa koyu saçlı, atletik erkek">${esc(m.desc)}</textarea></div></div></div>`).join("")}</div>` : ""}
       <button class="sm" data-act="addModel" style="margin-top:8px">+ Manken ekle</button></div></details>
     ${P.models.length ? `<label>Kıyafetler <span class="muted">(mankenin yanındaki kutucuklara basın)</span></label>${P.models.map(dresser).join("")}` : ""}` : ""}`; }
-function panelRef() { const w = W(); return `<div class="small muted" style="margin-bottom:8px">Beğendiğiniz bir reklamı yükleyin; temposu ve kamera dili örnek alınır (markası ve kişileri değil).</div>${fileBtn("wzRef", w.refFrames?.length ? `Yüklendi (${w.refFrames.length} kare) — değiştir` : "Örnek video yükle", "video/*")}`; }
+function panelRef() { return refPanel(); }
 function panelAdv() { return `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"><div><label style="margin-top:0">Süre</label><div class="choice">${[10, 15, 20, 30].map(d => `<button data-act="setDur" data-v="${d}" class="${P.duration == d ? "on" : ""}"><b>${d} sn</b></button>`).join("")}</div></div>
   ${["image", "video"].map(k => `<div><label style="margin-top:0">${k === "image" ? "Kare modeli" : "Video modeli"}</label><select data-mpick="${k}">${Object.entries(MODELS[k]).filter(([id]) => modelState[id] !== "off" && id !== "nano_banana_pro").map(([id, m]) => `<option value="${id}" ${P[k + "Model"] === id ? "selected" : ""}>${m.name}</option>`).join("")}</select></div>`).join("")}
   <div><label style="margin-top:0">Proje adı</label>${inp("name", P.name)}</div><div><label style="margin-top:0">Marka adı</label>${inp("brand", P.brand, "Boşsa yapay zekâ üründen okur")}</div></div>`; }
-const ADDS = [["logo", "Logo ve kapanış", () => !!(P.logo || P.logo2 || P.endText), panelLogo], ["music", "Müzik", () => !!P.music, panelMusic], ["models", "Manken", () => !!P.useModels, panelModels], ["ref", "Örnek reklam", () => !!W().refFrames?.length, panelRef], ["adv", "Ayarlar", () => false, panelAdv]];
+const ADDS = [["logo", "Logo ve kapanış", () => !!(P.logo || P.logo2 || P.endText), panelLogo], ["music", "Müzik", () => !!P.music, panelMusic], ["models", "Manken", () => !!P.useModels, panelModels], ["ref", "Örnek reklam", () => refList().length > 0, panelRef], ["adv", "Ayarlar", () => false, panelAdv]];
 
 /* bölümler */
 function secBrief() { const w = W(); if (!P.products.length) { P.products.push({ id: uid(), name: "", desc: "", img: null, imgs: [], cutout: null, claims: [] }); save(); } const op = openSet();
@@ -340,8 +340,7 @@ Object.assign(ACTS, {
       wz: { stage: "brief", brief: src.wz?.brief || "", shots: [], log: [] } }); await DB.put("projects", c.id, c); projects.unshift(c); P = c; localStorage.setItem("zm-last", c.id); step = "w1"; render(); toast("Örnekten yeni proje oluşturuldu — ürünü ve tarifi kendi reklamınıza göre değiştirin."); },
 });
 Object.assign(FILES, {
-  wzRef: async f => { const id = await putBlob(f); const v = document.createElement("video"); v.muted = true; v.src = await blobURL(id); await new Promise(r => v.onloadedmetadata = r);
-    const n = 8; const times = Array.from({ length: n }, (_, k) => (k + 0.5) * v.duration / n); W().refFrames = (await videoFrames(id, times, 512)).frames; },
+  wzRef: async f => { await addRef(f); },
   wzFrame: async (f, el) => { await wzSetFrame(+el.dataset.i, f); },
 });
 afterRender.w1 = () => { if (document.getElementById("logoPrev")) drawLogoPrev(); };
@@ -469,7 +468,7 @@ const QUESTIONS = [
   ["models", "Videoda insan / manken olacak mı?", ["Evet, mankenli", "Ürünü bir kişi kullansın ya da giysin"], ["Hayır", "Sadece ürün çekimleri"]],
   ["logo", "Logo, slogan ya da kapanış kartı eklensin mi?", ["Evet", "Marka logosu, slogan, alt bilgi"], ["Hayır", "Logosuz, sade video"]],
   ["music", "Müzik eklemek istiyor musunuz?", ["Evet, dosyam var", "MP3 / WAV yükleyeceğim"], ["Hayır", "Video sessiz olsun"]],
-  ["ref", "Örnek aldığınız bir reklam videosu var mı?", ["Evet", "Temposu ve kamera dili örnek alınsın"], ["Hayır", "Yapay zekâ kendisi kurgulasın"]],
+  ["ref", "Örnek aldığınız reklam videoları var mı?", ["Evet", "Bir ya da birkaç video yükleyeceğim"], ["Hayır", "Yapay zekâ kendisi kurgulasın"]],
 ];
 const qDone = () => !!P.platform && QUESTIONS.every(([k]) => Q()[k] !== null && Q()[k] !== undefined);
 const prodDone = () => P.products.some(p => p.img) && !!(W().brief || "").trim();
@@ -480,7 +479,7 @@ function stepList() { const q = Q(), w = W(); const qd = qDone(), pd = prodDone(
     { k: "s_models", t: "Manken", on: q.models === true, lock: !qd, done: P.models.length > 0 },
     { k: "s_logo", t: "Logo ve kapanış", on: q.logo === true, lock: !qd, done: !!(P.logo || P.logo2) },
     { k: "s_music", t: "Müzik", on: q.music === true, lock: !qd, done: !!P.music },
-    { k: "s_ref", t: "Örnek reklam", on: q.ref === true, lock: !qd, done: !!w.refFrames?.length },
+    { k: "s_ref", t: "Örnek reklam", on: q.ref === true, lock: !qd, done: refList().length > 0 },
     { k: "w2", t: "Storyboard", on: true, lock: !qd || !pd, done: !!w.shots.length && w.shots.every(s => s.frame) },
     { k: "w3", t: "Video", on: true, lock: !boardOK, done: !!(w.final || (P.isDemo && P.exports?.length)) },
   ]; }
@@ -537,7 +536,7 @@ function summaryCard() { const q = Q(); const plc = QUICK.find(([pk, ik]) => P.p
     ${row("Manken", q.models ? (P.models.map(m => esc(m.name || "manken")).join(", ") || "seçilmedi") : "yok", q.models ? "s_models" : "w1")}
     ${row("Logo", q.logo ? (P.logo || P.logo2 ? "eklendi" : "eklenmedi") : "yok", q.logo ? "s_logo" : "w1")}
     ${row("Müzik", q.music ? (P.music ? "eklendi" : "eklenmedi") : "yok", q.music ? "s_music" : "w1")}
-    ${row("Örnek reklam", q.ref ? (W().refFrames?.length ? "eklendi" : "eklenmedi") : "yok", q.ref ? "s_ref" : "w1")}
+    ${row("Örnek reklam", q.ref ? (refList().length ? `${refList().length} video` : "eklenmedi") : "yok", q.ref ? "s_ref" : "w1")}
     <details style="margin-top:12px"><summary>Gelişmiş: yapay zekâ modelleri</summary><div style="margin-top:10px">${panelAdv()}</div></details></div>`; }
 VIEWS.w2 = () => { const w = W();
   if (!w.shots.length && !wzBusy && !w.log[0]?.msg.startsWith("Hata")) return stepHead("Storyboard", "Her şey hazırsa yapay zekâ yönetmen sahneleri planlar, her sahnenin karesini üretir ve kontrol eder (~1–2 dk, kare başı birkaç sent).")
@@ -556,7 +555,7 @@ Object.assign(ACTS, {
 document.addEventListener("input", e => { if (e.target.id !== "wzBrief") return; const ok = prodDone(); const b = document.querySelector(".gobar .big[data-step]"); if (b) b.disabled = !ok; const c = $("#wzCheck"); if (c) c.innerHTML = checkHTML(); renderTop(); });
 
 /* eski projeler için soruları mevcut içerikten doldur; demo için de */
-function inferQ(p) { if (p.q) return false; const has = p.wz?.shots?.length || p.isDemo; p.q = has ? { models: !!p.useModels, logo: !!(p.logo || p.logo2), music: !!p.music, ref: !!p.wz?.refFrames?.length } : { models: null, logo: null, music: null, ref: null };
+function inferQ(p) { if (p.q) return false; const has = p.wz?.shots?.length || p.isDemo; p.q = has ? { models: !!p.useModels, logo: !!(p.logo || p.logo2), music: !!p.music, ref: !!(p.wz?.refs?.length || p.wz?.refFrames?.length) } : { models: null, logo: null, music: null, ref: null };
   if (has && !p.platform) { p.platform = "instagram"; p.placement = p.format === "9:16" ? "reels" : "post"; } return true; }
 let lastStep = null;
 render = function () { if (P) { inferQ(P); const s = stepList().find(x => x.k === step); if (s && (!s.on || s.lock)) step = s.on ? "w1" : (nextStep(step, -1) || "w1"); }
@@ -659,3 +658,46 @@ addEventListener("message", async e => { const d = e.data; if (!d || d.type !== 
     zbc.addEventListener("message", on); zbc.postMessage({ type: "relay", from: TAB_ID, nonce }); await sleep(800); zbc.removeEventListener("message", on);
     if (target) { zbc.postMessage({ type: "relay-go", to: target, msg: d }); document.body.innerHTML = `<div style="display:grid;place-items:center;height:100vh;font:18px sans-serif;color:#fff;background:#000;text-align:center">Ürün, açık olan ZM Video sekmesine gönderildi.<br><span style="color:#9aa3c7;font-size:14px">Bu sekmeyi kapatabilirsiniz.</span></div>`; setTimeout(() => window.close(), 600); return; } }
   importProduct(d); });
+
+/* ---------- çoklu örnek reklam: sahne bulma, roller, yönetmene aktarma ---------- */
+const REF_ROLES = [["pace", "Tempo ve kurgu", "pacing, number of shots, shot lengths and cut rhythm"], ["camera", "Kamera hareketleri", "camera moves and angles"], ["look", "Renk ve ışık", "color grading, light and contrast"], ["place", "Mekân ve atmosfer", "locations, set dressing and mood"], ["product", "Ürün çekimleri", "how the product is framed, placed and revealed"]];
+const MAX_REFS = 4;
+function refList() { const w = W(); if (!w.refs && w.refFrames?.length) { w.refs = [{ id: uid(), name: "Örnek 1", frames: w.refFrames, roles: [], shots: [], dur: 0 }]; delete w.refFrames; } return w.refs ||= []; }
+async function detectCuts(v) { /* küçük gri karelerin farkından sahne geçişlerini bulur */
+  const W0 = 64, H0 = 36, c = document.createElement("canvas"); c.width = W0; c.height = H0; const x = c.getContext("2d", { willReadFrequently: true });
+  const dur = Math.min(v.duration, 90), step = 1 / 6; let prev = null; const diffs = [];
+  for (let t = 0; t < dur; t += step) { await new Promise(r => { v.onseeked = r; v.currentTime = t; }); x.drawImage(v, 0, 0, W0, H0); const d = x.getImageData(0, 0, W0, H0).data; const g = new Uint8Array(W0 * H0);
+    for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10;
+    if (prev) { let s = 0; for (let i = 0; i < g.length; i++) s += Math.abs(g[i] - prev[i]); diffs.push([t, s / g.length]); } prev = g; }
+  const vals = diffs.map(d => d[1]).sort((a, b) => a - b); const med = vals[Math.floor(vals.length / 2)] || 0; const thr = Math.max(18, med * 4);
+  const cuts = [0]; for (const [t, s] of diffs) if (s > thr && t - cuts[cuts.length - 1] > 0.5) cuts.push(t);
+  const shots = cuts.map((t, i) => ({ start: +t.toFixed(2), end: +((cuts[i + 1] ?? dur)).toFixed(2) })).filter(s => s.end - s.start > 0.25);
+  return { shots, dur: +dur.toFixed(2) }; }
+async function addRef(f) { const refs = refList(); if (refs.length >= MAX_REFS) { toast(`En fazla ${MAX_REFS} örnek reklam eklenebilir.`); return; }
+  toast(`${f.name}: sahneler inceleniyor…`, 3000);
+  const id = await putBlob(f); const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.src = await blobURL(id);
+  await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("Video açılamadı")); setTimeout(() => j(new Error("Video tarayıcıda açılamadı")), 20000); });
+  let shots = [], dur = v.duration; try { ({ shots, dur } = await detectCuts(v)); } catch { }
+  let times = shots.slice(0, 10).map(s => (s.start + s.end) / 2); for (let k = 0; times.length < 6 && k < 6; k++) { const t = (k + 0.5) * dur / 6; if (times.every(x => Math.abs(x - t) > 0.6)) times.push(t); } times.sort((a, b) => a - b); times = times.map(t => +t.toFixed(1));
+  const frames = (await videoFrames(id, times, 512)).frames;
+  refs.push({ id: uid(), name: f.name.replace(/\.\w+$/, "").slice(0, 40) || `Örnek ${refs.length + 1}`, frames, times, roles: [], shots, dur: +(+dur).toFixed(1) });
+  save(); }
+function refPanel() { const refs = refList();
+  return `<div class="small muted" style="margin-bottom:10px">Müşterinin beğendiği reklamları yükleyin (en fazla ${MAX_REFS}). Her birinden neyi beğendiğinizi seçin; yönetmen bunları birleştirir. Markaları, kişileri ve yazıları asla kopyalanmaz.</div>
+  ${refs.map((r, i) => { const n = r.shots?.length || 0; const avg = n ? (r.dur / n).toFixed(1) : null;
+    return `<div class="refcard"><div class="row" style="flex-wrap:nowrap"><span class="qn">${i + 1}</span><input type="text" data-bind="wz.refs.${i}.name" value="${esc(r.name)}" style="max-width:320px"><div class="grow"></div><span class="small muted">${r.dur ? `${r.dur} sn` : ""}${n >= 2 ? ` · ${n} sahne · ort. ${avg} sn` : ""}</span><button class="sm danger" data-act="refDel" data-i="${i}">Sil</button></div>
+      <div class="refstrip">${r.frames.map(f => `<img src="data:image/jpeg;base64,${f}">`).join("")}</div>
+      <div class="small muted" style="margin:8px 0 4px">Bu reklamdan neyi alalım? <span class="muted">(seçmezseniz genel olarak örnek alınır)</span></div>
+      <div class="chips">${REF_ROLES.map(([k, t]) => `<button class="chip ${r.roles?.includes(k) ? "on" : ""}" data-act="refRole" data-i="${i}" data-k="${k}">${r.roles?.includes(k) ? "✓ " : ""}${t}</button>`).join("")}</div></div>`; }).join("")}
+  ${refs.length < MAX_REFS ? `<label class="addph big" style="height:120px;margin-top:10px"><b style="font-size:26px;color:var(--or)">+</b> ${refs.length ? "Başka örnek reklam ekle" : "Örnek reklam videolarını seçin"}<span class="small muted">birden fazla seçebilirsiniz</span><input type="file" hidden multiple accept="video/*" data-file="wzRef"></label>` : ""}
+  ${refs.length > 1 ? `<div class="small muted" style="margin-top:10px">Videolar birbiriyle çelişirse (ör. biri hızlı, biri yavaş kurgulu) seçtiğiniz rollere göre karar verilir.</div>` : ""}`; }
+function refsToContent(content) { const refs = refList(); if (!refs.length) return;
+  content.push({ type: "text", text: `The client shared ${refs.length} reference ad${refs.length > 1 ? "s" : ""}. Borrow ONLY the aspects listed for each; never copy their brands, logos, people, products or on-screen text. If references conflict, follow each one's assigned aspects; for unassigned aspects, use what they have in common.` });
+  refs.forEach((r, i) => { const roles = (r.roles || []).map(k => REF_ROLES.find(x => x[0] === k)?.[2]).filter(Boolean);
+    const shots = r.shots?.length >= 2 ? ` It has ${r.shots.length} shots with lengths ${r.shots.map(s => (s.end - s.start).toFixed(1)).join(", ")} s (total ${r.dur} s).` : r.dur ? ` Length ${r.dur} s.` : "";
+    content.push({ type: "text", text: `Reference ${i + 1} "${r.name}": borrow ${roles.length ? roles.join("; ") : "its overall style (pacing, framing, camera language, mood)"}.${shots} Frames in time order${r.times?.length === r.frames.length ? ` at ${r.times.join(", ")} s` : ""}:` });
+    r.frames.forEach(f => content.push(imgPart(f))); }); }
+Object.assign(ACTS, {
+  refRole: el => { const r = refList()[+el.dataset.i]; r.roles ||= []; const k = el.dataset.k; r.roles = r.roles.includes(k) ? r.roles.filter(x => x !== k) : [...r.roles, k]; save(); render(); },
+  refDel: el => { const refs = refList(); const r = refs[+el.dataset.i]; if (!confirm(`"${r.name}" kaldırılsın mı?`)) return; refs.splice(+el.dataset.i, 1); save(); render(); },
+});
