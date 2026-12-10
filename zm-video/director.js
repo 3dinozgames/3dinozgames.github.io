@@ -109,13 +109,15 @@ async function makeVideo(ws, rerender) {
   if (note) { ws.status = "notunuz işleniyor"; rerender();
     try { const r = parseJSON(await claude([{ type: "text", text: `Shot: "${ws.title}". Current motion prompt (EN): ${motion}\nThe client watched the previous video and wrote (TR): "${note}"\nRewrite the motion prompt so the new video fixes exactly these points while keeping the shot's intent and product fidelity. Return ONLY JSON {"motion":"EN motion prompt"}` }], { system: DIRECTOR_RULES, maxTokens: 500 })); if (r.motion) motion = r.motion; }
     catch { motion += ` Client feedback to fix: ${note}.`; } wlog(`${ws.title}: notunuzla yeniden üretiliyor — "${note}"`); }
-  for (let k = ws.vtries || 0; k < MAX_VIDEO_TRIES; k++) {
+  for (let k = ws.resume && ws.jobId ? Math.max(0, (ws.vtries || 1) - 1) : ws.vtries || 0; k < MAX_VIDEO_TRIES; k++) {
     ws.vtries = k + 1; ws.status = k ? "video yeniden üretiliyor" : "video üretiliyor"; save(); rerender();
     const startUrl = await uploadBlob(ws.frame); const vm = MODELS.video[P.videoModel] || MODELS.video.seedance_2_5;
     const prompt = `${ASPECT_EN[P.format]} commercial shot. Camera: ${MOVE_EN[ws.move]}. ${motion} Setting: ${P.setting}.${fidelity} Realistic physics, smooth natural motion.`;
-    const id = await submit("video", buildVideo(vm, { prompt, startUrl, refUrls: [], videoUrls: [], dur: gen, mode: "final" }), `Sahne: ${ws.title} video`, gen * vm.final);
-    const j = await waitResult(id, st => { ws.status = "video: " + st; rerender(); });
-    const blob = await fetchToBlob(resultURL(j));
+    let id = k === (ws.vtries - 1) && ws.jobId && ws.resume ? ws.jobId : null; ws.resume = false;
+    if (!id) { id = await submit("video", buildVideo(vm, { prompt, startUrl, refUrls: [], videoUrls: [], dur: gen, mode: "final" }), `Sahne: ${ws.title} video`, gen * vm.final); ws.jobId = id; ws.jobAt = Date.now(); save(); }
+    let j; try { j = await waitResult(id, st => { ws.status = "video: " + ({ queued: "sırada", in_progress: "üretiliyor", processing: "üretiliyor" }[st] || st); rerender(); }, 15 * 60e3); }
+    catch (e) { ws.jobId = null; save(); if (k + 1 < MAX_VIDEO_TRIES) { wlog(`${ws.title}: ${e.message} — yeniden deneniyor`); continue; } throw e; }
+    ws.jobId = null; const blob = await fetchToBlob(resultURL(j));
     ws.status = "video kontrol ediliyor"; save(); rerender();
     const times = [0.2, gen * 0.25, gen * 0.5, gen * 0.75, gen - 0.2]; let frames, duration;
     try { ({ frames, duration } = await videoFrames(blob, times)); } catch (e) { wlog(`${ws.title}: video otomatik kontrol edilemedi — lütfen izleyin`); best = { blob, duration: gen, score: 0, start: 0.3, issues: "", unchecked: true }; break; }
@@ -305,7 +307,8 @@ function secVideo() { const w = W(); const fin = w.final || (P.isDemo ? P.export
     <div class="row" style="flex-wrap:nowrap;margin-top:8px"><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div>${s.video ? (s.videoChecked === false && !demo ? `<span class="tag warn">kontrol edilemedi</span>` : `<span class="tag ok">hazır</span>`) : `<span class="tag">${esc(s.status || "bekliyor")}</span>`}</div>
     ${s.videoIssues ? `<div class="small" style="color:#ffb38a">${esc(s.videoIssues)}</div>` : ""}${s.lastNote && s.video ? `<div class="small muted">Son notunuz: ${esc(s.lastNote)}</div>` : ""}
     ${s.video && !wzBusy && !demo ? (vRedo === i ? `<div class="redobox"><textarea id="redoNote" rows="3" placeholder="Beğenmediğiniz yerleri yazın (isteğe bağlı): ör. ayakkabının logosu bozuluyor, kamera çok hızlı, sondaki el garip duruyor…"></textarea><div class="row" style="margin-top:6px"><button class="sm" data-act="wzRedoGo" data-i="${i}">Bu notla yeniden üret</button><button class="sm ghost" data-act="wzRedoX">Vazgeç</button></div></div>` : `<button class="sm ghost" data-act="wzRedo" data-i="${i}" style="margin-top:6px">↻ Yeniden üret</button>`) : ""}
-    ${s.error ? `<div class="small" style="color:var(--bad)">${esc(s.error)} <button class="sm" data-act="wzRetry" data-i="${i}">Tekrar dene</button></div>` : ""}</div>`).join("")}</div></details></section>`; }
+    ${s.error ? `<div class="small" style="color:var(--bad)">${esc(s.error)} <button class="sm" data-act="wzRetry" data-i="${i}">Tekrar dene</button></div>`
+      : !s.video && !wzBusy && !demo ? `<div class="small" style="color:#ffd27a;margin-top:4px">Üretim yarıda kaldı (sayfa yenilenmiş ya da bağlantı kopmuş olabilir).</div><div class="row" style="margin-top:6px;gap:6px">${s.jobId ? `<button class="sm" data-act="wzResume" data-i="${i}">Kaldığı yerden devam et</button>` : ""}<button class="sm ${s.jobId ? "ghost" : ""}" data-act="wzRetry" data-i="${i}">↻ Yeniden üret</button></div>` : ""}</div>`).join("")}</div></details></section>`; }
 
 VIEWS.w1 = () => secBrief() + secBoard() + secVideo();
 VIEWS.w2 = VIEWS.w1; VIEWS.w3 = VIEWS.w1;
@@ -337,7 +340,8 @@ Object.assign(ACTS, {
   wzRedoX: () => { vRedo = null; render(); },
   wzRedoGo: el => { const i = +el.dataset.i, s = W().shots[i]; const note = (document.getElementById("redoNote")?.value || "").trim(); vRedo = null;
     Object.assign(s, { userNote: note || null, video: null, vtries: 0, error: null, videoChecked: undefined, videoIssues: "", status: "sırada" }); save(); runVideos(); },
-  wzRetry: el => { const s = W().shots[+el.dataset.i]; s.error = null; s.vtries = 0; runVideos(); },
+  wzResume: el => { const s = W().shots[+el.dataset.i]; Object.assign(s, { resume: true, error: null, interrupted: false, status: "devam ediyor" }); runVideos(); },
+  wzRetry: el => { const s = W().shots[+el.dataset.i]; Object.assign(s, { error: null, vtries: 0, jobId: null, resume: false, interrupted: false, status: "sırada" }); runVideos(); },
   wzFmt: el => busy(el, async () => { await exportVideo(el.dataset.f, 1, m => toast(m, 2500)); toast("Hazır: " + el.dataset.f); render(); }),
   wzUserOK: () => { W().userOK = true; save(); render(); },
   wzBackBoard: () => { scrollTo("sec-w2"); },
@@ -377,6 +381,7 @@ document.addEventListener("error", e => { const v = e.target; if (v.tagName !== 
 (function patchDemo() {
   const fill = () => { for (const p of projects) { let ch = false;
       if (p.wz?.running) { p.wz.running = false; p.wz.phase = ""; ch = true; }
+      for (const ws of p.wz?.shots || []) if (!ws.video && /video|sırada|notunuz/.test(ws.status || "")) { ws.status = "yarıda kaldı"; ws.interrupted = true; ch = true; }
       if (p.isDemo && !p.wz?.shots?.length && p.shots?.length) { ch = true;
         p.wz = { stage: "video", brief: "Lumberjack Flake Hi kış botu için Instagram Reels reklamı. Karlı çam ormanı, altın saat ışığı. Su geçirmezlik ve soft shell kumaş öne çıksın; premium ve sakin bir hava.", log: [],
           shots: p.shots.map((s, i) => ({ id: s.id, title: ["Karlı kütükte bot", "Etrafında dönüş", "Bağcık ve logo detayı", "Kara basış"][i] || `Sahne ${i + 1}`, dur: s.dur, move: s.move, productId: s.productId, people: [], claim: s.claim,

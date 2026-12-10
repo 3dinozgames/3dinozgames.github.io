@@ -190,8 +190,8 @@ async function submit(kind, req, label, usd) {
   logCost(kind, label, usd); return id;
 }
 const resultURL = j => j?.video?.url || j?.images?.[0]?.url || j?.image?.url || j?.output?.url || j?.result?.url || (typeof j?.output === "string" ? j.output : null);
-async function waitResult(id, onTick) {
-  for (let i = 0; i < 400; i++) {
+async function waitResult(id, onTick, maxMs) { const t0 = Date.now();
+  for (let i = 0; i < 400; i++) { if (maxMs && Date.now() - t0 > maxMs) throw new Error("Üretim " + Math.round(maxMs / 60e3) + " dakikadır bitmedi (Higgsfield takıldı)");
     const j = await api(S.statusPath.replace("{id}", id));
     onTick?.(j.status);
     if (j.status === "completed") return j;
