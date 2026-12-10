@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "name": "DEMO · Lumberjack kış botu",
   "brand": "Lumberjack",
   "duration": 15,
@@ -8,7 +8,7 @@
   "legal": "Yapay zeka ile üretilmiştir. Ürünler renk, beden ve stok adedi olarak farklılık gösterebilir.",
   "approved": true,
   "frameSource": "Higgsfield · Nano Banana Pro",
-  "finalNote": "Bu panelde üretildi: Nano Banana kareler → Seedance 2.5 videolar → panel kurgusu",
+  "finalNote": "Bu panelde üretildi · Kampanya şablonu: Nano Banana kareler → Seedance 2.5 videolar → panel kurgusu",
   "product": {
     "name": "Lumberjack Flake Hi bot",
     "desc": "black soft-shell high-top hiking boot, black laces with yellow flecks, yellow LUMBERJACK maple-leaf badge on the tongue, grey midsole with yellow insert, black lug outsole",
@@ -96,6 +96,6 @@
       "https://d2ol7oe51mr4n9.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/54e75003-a7ce-4d0b-8b0e-68bb3c62ce27.mp4",
       "https://d2ol7oe51mr4n9.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/9f7dcaf2-1d4b-4235-b59a-727c990dd060.mp4"
     ],
-    "final": "https://d2ol7oe51mr4n9.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/c9287988-52b7-4b4c-89c8-7a8d8323408c.mp4"
+    "final": "https://d2ol7oe51mr4n9.cloudfront.net/user_3D4kmfqJvSC1zNad06fyuVFiwt2/1610c680-efa6-45ee-b92f-531de9ed1895.mp4"
   }
 }
