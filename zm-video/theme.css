@@ -87,3 +87,10 @@ a.bmlink{background:var(--or);color:#0A0A0A}
 .addph{border-color:var(--line)}
 main{padding-bottom:60px}
 nav a.off.lock{text-decoration:none;color:#6B675F}
+/* logo: arka plansız, 2 kat */
+.brand img{background:none !important;padding:0 !important;height:60px;width:auto}
+.top{height:84px}
+.layout{min-height:calc(100vh - 84px)}
+nav{top:84px;height:calc(100vh - 84px)}
+.stsec{scroll-margin-top:104px}
+@media(max-width:800px){.brand img{height:44px}.top{height:auto;min-height:64px;flex-wrap:wrap}nav{top:0}}
