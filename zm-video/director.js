@@ -105,7 +105,10 @@ async function pool(items, n, fn) { const q = [...items]; await Promise.all(Arra
 
 /* ---------- 3) videolar: üret → Claude kontrol + en iyi kesim → gerekirse yeniden ---------- */
 async function makeVideo(ws, rerender) {
-  let motion = ws.motionPrompt; const gen = Math.max(5, Math.ceil(ws.dur + 1.5)); let best = null;
+  let motion = ws.motionPrompt; const gen = Math.max(5, Math.ceil(ws.dur + 1.5)); let best = null; const note = ws.userNote;
+  if (note) { ws.status = "notunuz işleniyor"; rerender();
+    try { const r = parseJSON(await claude([{ type: "text", text: `Shot: "${ws.title}". Current motion prompt (EN): ${motion}\nThe client watched the previous video and wrote (TR): "${note}"\nRewrite the motion prompt so the new video fixes exactly these points while keeping the shot's intent and product fidelity. Return ONLY JSON {"motion":"EN motion prompt"}` }], { system: DIRECTOR_RULES, maxTokens: 500 })); if (r.motion) motion = r.motion; }
+    catch { motion += ` Client feedback to fix: ${note}.`; } wlog(`${ws.title}: notunuzla yeniden üretiliyor — "${note}"`); }
   for (let k = ws.vtries || 0; k < MAX_VIDEO_TRIES; k++) {
     ws.vtries = k + 1; ws.status = k ? "video yeniden üretiliyor" : "video üretiliyor"; save(); rerender();
     const startUrl = await uploadBlob(ws.frame); const vm = MODELS.video[P.videoModel] || MODELS.video.seedance_2_5;
@@ -117,7 +120,7 @@ async function makeVideo(ws, rerender) {
     const times = [0.2, gen * 0.25, gen * 0.5, gen * 0.75, gen - 0.2]; let frames, duration;
     try { ({ frames, duration } = await videoFrames(blob, times)); } catch (e) { wlog(`${ws.title}: video otomatik kontrol edilemedi — lütfen izleyin`); best = { blob, duration: gen, score: 0, start: 0.3, issues: "", unchecked: true }; break; }
     const content = [{ type: "text", text: "Product reference:" }, imgPart(await blobB64(shotRefs(ws)[0]))];
-    content.push({ type: "text", text: `Frames of the generated ${duration.toFixed(1)} s clip for shot "${ws.title}", sampled at ${times.map(t => t.toFixed(1)).join(", ")} s. Planned camera: ${MOVE_EN[ws.move]}. The edit uses ${ws.dur} s of it.` });
+    content.push({ type: "text", text: `Frames of the generated ${duration.toFixed(1)} s clip for shot "${ws.title}", sampled at ${times.map(t => t.toFixed(1)).join(", ")} s. Planned camera: ${MOVE_EN[ws.move]}. The edit uses ${ws.dur} s of it.${note ? ` The client rejected the previous version because (TR): "${note}" — fail the clip if these problems are still visible.` : ""}` });
     frames.forEach(f => content.push(imgPart(f)));
     content.push({ type: "text", text: `Review strictly: product stays identical (logo/text legible, no morphing), motion looks natural, no glowing parts, no warped hands/faces, no added text. Choose the best start second for a ${ws.dur} s cut (0 to ${(duration - ws.dur).toFixed(1)}). Return ONLY JSON {"score":0-10,"ok":true|false,"start":0.0,"issues":"TR short","better_motion":"EN improved motion prompt if not ok"}` });
     let rv; try { rv = parseJSON(await claude(content, { system: DIRECTOR_RULES, maxTokens: 700 })); } catch { rv = { score: 6, ok: true, start: 0.3 }; }
@@ -127,7 +130,7 @@ async function makeVideo(ws, rerender) {
     if (rv.ok && rv.score >= 7) break;
     if (rv.better_motion) motion = rv.better_motion;
   }
-  Object.assign(ws, { video: best.blob, videoLen: best.duration, trimIn: best.start, videoScore: best.score, videoIssues: best.score >= 7 ? "" : best.issues, videoChecked: !best.unchecked, status: "video hazır" }); save(); rerender();
+  Object.assign(ws, { video: best.blob, videoLen: best.duration, trimIn: best.start, videoScore: best.score, videoIssues: best.score >= 7 ? "" : best.issues, videoChecked: !best.unchecked, status: "video hazır" }); if (note) { ws.motionPrompt = motion; ws.lastNote = note; ws.userNote = null; } save(); rerender();
 }
 /* sihirbaz sahnelerini panelin klasik yapısına aktar (kurgu motoru ve gelişmiş adımlar bunu kullanır) */
 function syncShots() {
@@ -286,19 +289,23 @@ function secBoard() { const w = W(); if (!w.shots.length && !(wzBusy && w.phase 
     <button data-act="wzGo" ${ready ? "" : "disabled"} class="big">Onayla ve videoyu üret<small>tahmini $${e.video.toFixed(2)} · ~${e.min} dk</small></button></div>`}
   ${logDetails()}</section>`; }
 
+let vRedo = null, vDetOpen = false;
+document.addEventListener("toggle", e => { if (e.target.id === "vdet") vDetOpen = e.target.open; }, true);
 function secVideo() { const w = W(); const fin = w.final || (P.isDemo ? P.exports?.[0]?.blob : null); if (!fin && !(w.stage === "video" && w.shots.some(s => s.video || /video/.test(s.status || "")))) return "";
   const demo = P.isDemo && !w.final; const unchecked = demo ? [] : w.shots.filter(s => s.video && s.videoChecked === false); const okAll = !unchecked.length || w.userOK; const others = Object.keys(FORMATS).filter(f => f !== P.format);
   return `<section id="sec-w3" class="stsec"><h2 class="sech">Video</h2>${["videos", "edit"].includes(w.phase) ? progressHTML() : ""}
-  ${fin && !wzBusy ? `<div class="finalwrap"><video data-blob="${fin}" data-poster="${w.shots[0]?.frame || ""}" controls playsinline class="finalvid"></video>
+  ${fin && !wzBusy ? `<div class="finalwrap"><video data-blob="${fin}" data-poster="${w.shots[0]?.frame || ""}" controls playsinline class="finalvid" style="aspect-ratio:${(P.format || "9:16").replace(":", " / ")}"></video>
     <div>${okAll ? `<h2 style="margin-top:0">Reklam hazır ✓</h2><p class="muted">${demo ? "Örnek proje: gerçek girdilerle bu panelde üretildi." : unchecked.length ? "Kontrol edilemeyen sahneleri izleyip onayladınız." : "Kareler ve videolar otomatik kontrol edildi, en iyi kesimler seçildi ve montajlandı."}</p>`
       : `<h2 style="margin-top:0;color:#ffd27a">Reklam hazır — izleyip onaylayın</h2><div class="warnbox">${unchecked.length} sahne otomatik kontrol edilemedi (sarı işaretli). Ürün ve logonun doğru göründüğünü kendiniz kontrol edin.</div><button class="ghost" data-act="wzUserOK">İzledim, onaylıyorum</button>`}
     <div class="card dlcard"><div class="row"><b>${P.format}</b><span class="muted small">ana video</span><div class="grow"></div><button data-act="download" data-b="${fin}" data-n="${esc(fileName(P.format))}">İndir</button></div>
       ${(P.exports || []).filter(x => x.blob !== fin && x.fmt !== P.format).map(x => `<div class="row" style="margin-top:8px"><b>${x.fmt}</b><span class="muted small">${x.W}×${x.H}</span><div class="grow"></div><button class="ghost" data-act="download" data-b="${x.blob}" data-n="${esc(fileName(x.fmt))}">İndir</button></div>`).join("")}
       <label>Başka boyutta çıkar</label><div class="row">${others.map(f => `<button class="sm ghost" data-act="wzFmt" data-f="${f}">${f}</button>`).join("")}</div></div>
     ${demo ? "" : `<button class="ghost sm" data-act="wzBackBoard" style="margin-top:12px">Storyboard'a dön ve sahneleri değiştir</button>`}</div></div>` : ""}
-  <details class="wzdet" ${fin ? "" : "open"}><summary>Sahne videoları</summary><div class="sbgrid" style="margin-top:10px">${w.shots.map((s, i) => `<div class="card sbcard ${s.video && s.videoChecked === false && !w.userOK && !demo ? "unchk" : ""}"><div class="sbimg">${s.video ? `<video data-blob="${s.video}" data-poster="${s.frame || ""}" muted loop playsinline controls></video>` : s.frame ? `<img data-blob="${s.frame}">` : ""}</div>
+  <details class="wzdet" id="vdet" ${!fin || vDetOpen || vRedo != null ? "open" : ""}><summary>Sahne videoları</summary><div class="sbgrid" style="margin-top:10px;--ar:${(P.format || "9:16").replace(":", " / ")}">${w.shots.map((s, i) => `<div class="card sbcard ${s.video && s.videoChecked === false && !w.userOK && !demo ? "unchk" : ""}"><div class="sbimg">${s.video ? `<video data-blob="${s.video}" data-poster="${s.frame || ""}" muted loop playsinline controls></video>` : s.frame ? `<img data-blob="${s.frame}">` : ""}</div>
     <div class="row" style="flex-wrap:nowrap;margin-top:8px"><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div>${s.video ? (s.videoChecked === false && !demo ? `<span class="tag warn">kontrol edilemedi</span>` : `<span class="tag ok">hazır</span>`) : `<span class="tag">${esc(s.status || "bekliyor")}</span>`}</div>
-    ${s.videoIssues ? `<div class="small" style="color:#ffb38a">${esc(s.videoIssues)}</div>` : ""}${s.error ? `<div class="small" style="color:var(--bad)">${esc(s.error)} <button class="sm" data-act="wzRetry" data-i="${i}">Tekrar dene</button></div>` : ""}</div>`).join("")}</div></details></section>`; }
+    ${s.videoIssues ? `<div class="small" style="color:#ffb38a">${esc(s.videoIssues)}</div>` : ""}${s.lastNote && s.video ? `<div class="small muted">Son notunuz: ${esc(s.lastNote)}</div>` : ""}
+    ${s.video && !wzBusy && !demo ? (vRedo === i ? `<div class="redobox"><textarea id="redoNote" rows="3" placeholder="Beğenmediğiniz yerleri yazın (isteğe bağlı): ör. ayakkabının logosu bozuluyor, kamera çok hızlı, sondaki el garip duruyor…"></textarea><div class="row" style="margin-top:6px"><button class="sm" data-act="wzRedoGo" data-i="${i}">Bu notla yeniden üret</button><button class="sm ghost" data-act="wzRedoX">Vazgeç</button></div></div>` : `<button class="sm ghost" data-act="wzRedo" data-i="${i}" style="margin-top:6px">↻ Yeniden üret</button>`) : ""}
+    ${s.error ? `<div class="small" style="color:var(--bad)">${esc(s.error)} <button class="sm" data-act="wzRetry" data-i="${i}">Tekrar dene</button></div>` : ""}</div>`).join("")}</div></details></section>`; }
 
 VIEWS.w1 = () => secBrief() + secBoard() + secVideo();
 VIEWS.w2 = VIEWS.w1; VIEWS.w3 = VIEWS.w1;
@@ -326,6 +333,10 @@ Object.assign(ACTS, {
     hfWz = i; render(); },
   wzHFclose: () => { hfWz = null; render(); },
   wzGo: () => { const weak = W().shots.filter(s => s.frameScore != null && s.frameScore < 7).length; if (weak && !confirm(`${weak} kare zayıf görünüyor. Yine de video üretimine geçilsin mi?`)) return; askNotify(); W().shots.forEach(s => { if (!s.video) { s.vtries = 0; s.error = null; s.videoChecked = undefined; } }); runVideos().then(() => scrollTo("sec-w3")); setTimeout(() => scrollTo("sec-w3"), 200); },
+  wzRedo: el => { vRedo = +el.dataset.i; render(); setTimeout(() => document.getElementById("redoNote")?.focus(), 50); },
+  wzRedoX: () => { vRedo = null; render(); },
+  wzRedoGo: el => { const i = +el.dataset.i, s = W().shots[i]; const note = (document.getElementById("redoNote")?.value || "").trim(); vRedo = null;
+    Object.assign(s, { userNote: note || null, video: null, vtries: 0, error: null, videoChecked: undefined, videoIssues: "", status: "sırada" }); save(); runVideos(); },
   wzRetry: el => { const s = W().shots[+el.dataset.i]; s.error = null; s.vtries = 0; runVideos(); },
   wzFmt: el => busy(el, async () => { await exportVideo(el.dataset.f, 1, m => toast(m, 2500)); toast("Hazır: " + el.dataset.f); render(); }),
   wzUserOK: () => { W().userOK = true; save(); render(); },
