@@ -245,9 +245,14 @@ async function makeRefClip(ref, s) {
 /* ---------- kaplama (overlay) çizimi ---------- */
 async function loadImg(id) { if (!id) return null; const img = new Image(); img.src = await blobURL(id); await img.decode(); return img; }
 function wrap(ctx, text, maxW) { const words = text.split(/\s+/); const lines = []; let l = ""; for (const w of words) { const t = l ? l + " " + w : w; if (ctx.measureText(t).width > maxW && l) { lines.push(l); l = w; } else l = t; } if (l) lines.push(l); return lines; }
-async function drawOverlay(W, H, { claim, end } = {}) {
-  const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d"); const u = Math.min(W, H) / 1080;
-  const logo = await loadImg(P.logo), logo2 = await loadImg(P.logo2);
+async function drawOverlay(W, H, opts = {}) {
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  paintOverlay(c.getContext("2d"), W, H, opts, await loadImg(P.logo), await loadImg(P.logo2));
+  return new Promise(r => c.toBlob(r, "image/png"));
+}
+/* kaplamayı verilen bağlama eşzamanlı çizer (önizleme anında güncellenir) */
+function paintOverlay(x, W, H, { claim, end } = {}, logo, logo2) {
+  const u = Math.min(W, H) / 1080;
   const top = Math.max(60 * u, H * (H > W ? 0.09 : 0.05)), side = Math.max(40 * u, W * 0.05), bottomSafe = H * (H > W ? 0.80 : 0.86);
   if (end) {
     x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(0, 0, W, H);
@@ -268,7 +273,6 @@ async function drawOverlay(W, H, { claim, end } = {}) {
     x.font = `400 ${Math.round(20 * u)}px Inter, Arial, sans-serif`; x.textAlign = "center"; const lines = wrap(x, P.legal, W * 0.86);
     const bottom = H - Math.max(60 * u, H * 0.05); lines.forEach((ln, i) => { x.fillStyle = "rgba(0,0,0,.6)"; x.fillText(ln, W / 2 + 1, bottom - (lines.length - 1 - i) * 26 * u + 1); x.fillStyle = "rgba(255,255,255,.9)"; x.fillText(ln, W / 2, bottom - (lines.length - 1 - i) * 26 * u); });
   }
-  return new Promise(r => c.toBlob(r, "image/png"));
 }
 
 /* ---------- dışa aktarma ---------- */
@@ -330,6 +334,7 @@ const fileBtn = (act, label, accept = "image/*", extra = "", multiple = false) =
 const img = (id, cls = "thumb") => id ? `<img class="${cls}" data-blob="${id}">` : `<div class="${cls}" style="display:grid;place-items:center;color:var(--mut)">görsel yok</div>`;
 const inp = (path, val, ph = "", type = "text") => `<input type="${type}" data-bind="${path}" value="${esc(val)}" placeholder="${esc(ph)}">`;
 const area = (path, val, ph = "") => `<textarea data-bind="${path}" placeholder="${esc(ph)}">${esc(val)}</textarea>`;
+const selLive = (path, val, opts) => `<select data-live="${path}">${Object.entries(opts).map(([k, n]) => `<option value="${k}" ${k == val ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
 const sel = (path, val, opts) => `<select data-bind="${path}">${Object.entries(opts).map(([k, n]) => `<option value="${k}" ${k == val ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
 
 const VIEWS = {
@@ -360,11 +365,13 @@ const VIEWS = {
           ${P[k + "Info"] && !P[k + "Info"].transparent ? `<button class="sm" data-act="clearBg" data-k="${k}">Beyaz/düz arka planı temizle</button>` : ""}
           ${P[k] ? `<button class="sm danger" data-act="rmLogo" data-k="${k}">Kaldır</button>` : ""}</div></div>`).join("")}
       <div><label style="color:var(--tx);font-size:13px">Yerleşim</label>
-        <label>Sahnelerde konum</label>${sel("logoPos", P.logoPos || "tr", { tr: "Sağ üst köşe", tl: "Sol üst köşe", br: "Sağ alt köşe", bl: "Sol alt köşe", none: "Sahnelerde gösterme (sadece kapanış)" })}
+        <label>Sahnelerde konum</label>${selLive("logoPos", P.logoPos || "tr", { tr: "Sağ üst köşe", tl: "Sol üst köşe", br: "Sağ alt köşe", bl: "Sol alt köşe", none: "Sahnelerde gösterme (sadece kapanış)" })}
         <label>Boyut: <span id="lsv">${P.logoSize || 20}</span>% (görüntü genişliğine göre)</label><input type="range" min="10" max="40" step="1" value="${P.logoSize || 20}" data-lsize style="width:100%">
         <label>Opaklık: <span id="lov">${P.logoOpacity ?? 100}</span>%</label><input type="range" min="40" max="100" step="5" value="${P.logoOpacity ?? 100}" data-lop style="width:100%">
         <div class="muted small" style="margin-top:6px">Logo, Reels/TikTok arayüzünün kapattığı üst ve alt bölgelerin dışında tutulur.</div></div>
-      <div><label style="color:var(--tx);font-size:13px">Önizleme (${P.format})</label><div class="frameprev"><canvas id="logoPrev"></canvas></div><div class="row" style="margin-top:4px"><button class="sm ghost" data-act="prevScene">Sahne</button><button class="sm ghost" data-act="prevEnd">Kapanış</button></div></div>
+      <div><label style="color:var(--tx);font-size:13px">Önizleme (${P.format}) <span class="muted small">— ayarlar anında yansır${P.logo ? "" : "; logo yüklenene kadar örnek kutu gösterilir"}</span></label><div class="frameprev" style="background:#000"><canvas id="logoPrev" style="max-height:420px"></canvas></div>
+        <div class="row" style="margin-top:6px"><button class="sm ${prevMode === "scene" ? "" : "ghost"}" data-act="prevScene">Sahne görünümü</button><button class="sm ${prevMode === "end" ? "" : "ghost"}" data-act="prevEnd">Kapanış kartı</button>
+        <label class="row small" style="margin:0"><input type="checkbox" id="safeGuide" checked> güvenli alanı göster</label></div></div>
       </div>
       <div class="warnbox small" style="margin-top:12px"><b>Logo dosyası için öneriler:</b> şeffaf arka planlı PNG (veya SVG), en az 1000 px genişlik, logonun etrafında boşluk olmadan kırpılmış. Videolar çoğunlukla koyu ve hareketli olduğundan logonun <b>beyaz / açık renkli versiyonu</b> en iyi okunur. Markanın kendi logo kurallarına (minimum boyut, koruma alanı) uyun.</div>
     </div>
@@ -602,8 +609,8 @@ const ACTS = {
   rmAngle: el => { const p = P.products[el.dataset.i]; p.imgs.splice(+el.dataset.j, 1); p.img = p.imgs[0] || null; p.cutout = null; save(); render(); },
   clearBg: el => busy(el, async () => { await clearLogoBg(el.dataset.k); render(); }),
   rmLogo: el => { P[el.dataset.k] = null; P[el.dataset.k + "Info"] = null; save(); render(); },
-  prevScene: () => { prevMode = "scene"; drawLogoPrev(); },
-  prevEnd: () => { prevMode = "end"; drawLogoPrev(); },
+  prevScene: () => { prevMode = "scene"; render(); },
+  prevEnd: () => { prevMode = "end"; render(); },
   approve: () => { if (blockers().length) return; const w = checkRules(); if (w.length && !confirm("Uyarılar var:\n\n" + w.join("\n") + "\n\nYine de onaylansın mı?")) return; P.boardApproved = true; P.approvedAt = Date.now(); save(); render(); },
   unapprove: () => { P.boardApproved = false; save(); render(); },
   goProd: () => { step = "prod"; localStorage.setItem("zm-step", step); render(); },
@@ -647,11 +654,21 @@ async function clearLogoBg(k) {
   P[k] = await putBlob(await new Promise(r => o.toBlob(r, "image/png"))); P[k + "Info"] = await logoInfo(P[k]); save();
 }
 let prevMode = "scene";
-async function drawLogoPrev() {
-  const cv = document.getElementById("logoPrev"); if (!cv) return; const [W, H] = FORMATS[P.format]; const sc = 300 / Math.max(W, H);
-  cv.width = Math.round(W * sc); cv.height = Math.round(H * sc); const x = cv.getContext("2d");
-  const g = x.createLinearGradient(0, 0, cv.width, cv.height); g.addColorStop(0, "#4a5a6a"); g.addColorStop(1, "#2a2f26"); x.fillStyle = g; x.fillRect(0, 0, cv.width, cv.height);
-  const ov = await loadImg(await putBlobTemp(await drawOverlay(W, H, prevMode === "end" ? { end: true } : { claim: "Örnek iddia" }))); x.drawImage(ov, 0, 0, cv.width, cv.height);
+let prevImgs = { key: "", logo: null, logo2: null, bg: null };
+function placeholderLogo(text) { const c = document.createElement("canvas"); c.width = 600; c.height = 200; const x = c.getContext("2d");
+  x.strokeStyle = "#fff"; x.setLineDash([18, 12]); x.lineWidth = 8; x.strokeRect(6, 6, 588, 188); x.fillStyle = "#fff"; x.font = "800 84px Inter, Arial, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, 300, 104); return c; }
+async function loadPrevImgs() {
+  const prod = P.products.find(p => p.img); const key = [P.logo, P.logo2, prod?.cutout || prod?.img].join("|");
+  if (prevImgs.key !== key) prevImgs = { key, logo: (await loadImg(P.logo)) || placeholderLogo("LOGO"), logo2: (await loadImg(P.logo2)) || (P.logo ? null : null), bg: await loadImg(prod?.cutout || prod?.img), demo: !P.logo };
+}
+async function drawLogoPrev() { await loadPrevImgs(); paintPrev(); }
+function paintPrev() {
+  const cv = document.getElementById("logoPrev"); if (!cv) return; const [W, H] = FORMATS[P.format]; const sc = 420 / Math.max(W, H);
+  const w = Math.round(W * sc), h = Math.round(H * sc); if (cv.width !== w) { cv.width = w; cv.height = h; } const x = cv.getContext("2d");
+  const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#5a6b7c"); g.addColorStop(1, "#2a2f26"); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  if (prevImgs.bg) { const b = prevImgs.bg; const s = Math.min(w * 0.8 / b.width, h * 0.45 / b.height); x.drawImage(b, (w - b.width * s) / 2, h * 0.42 - b.height * s / 2, b.width * s, b.height * s); }
+  x.save(); x.scale(sc, sc); paintOverlay(x, W, H, prevMode === "end" ? { end: true } : { claim: "Örnek iddia" }, prevImgs.logo, prevImgs.logo2); x.restore();
+  if (document.getElementById("safeGuide")?.checked && H > W) { x.save(); x.setLineDash([4, 4]); x.strokeStyle = "rgba(255,90,0,.9)"; x.lineWidth = 1; x.strokeRect(w * 0.05, h * 0.09, w * 0.9, h * 0.71); x.fillStyle = "rgba(255,90,0,.15)"; x.fillRect(0, 0, w, h * 0.09); x.fillRect(0, h * 0.8, w, h * 0.2); x.restore(); }
 }
 const tmpBlobs = new Map(); async function putBlobTemp(b) { const id = "tmp_" + uid(); urlCache.set(id, URL.createObjectURL(b)); return id; }
 const FILES = {
@@ -688,8 +705,10 @@ document.addEventListener("change", async e => {
 });
 document.addEventListener("input", e => {
   const t = e.target;
-  if (t.dataset.lsize !== undefined) { P.logoSize = +t.value; $("#lsv").textContent = t.value; save(); drawLogoPrev(); return; }
-  if (t.dataset.lop !== undefined) { P.logoOpacity = +t.value; $("#lov").textContent = t.value; save(); drawLogoPrev(); return; }
+  if (t.dataset.live) { P[t.dataset.live] = t.value; save(); paintPrev(); return; }
+  if (t.id === "safeGuide") { paintPrev(); return; }
+  if (t.dataset.lsize !== undefined) { P.logoSize = +t.value; $("#lsv").textContent = t.value; save(); paintPrev(); return; }
+  if (t.dataset.lop !== undefined) { P.logoOpacity = +t.value; $("#lov").textContent = t.value; save(); paintPrev(); return; }
   if (t.dataset.prompt !== undefined) { if (P.boardApproved) { unapprove(); renderTop(); } const s = P.shots[t.dataset.prompt]; s.prompt = t.value; s.promptEdited = true; save(); return; }
   if (t.dataset.trim !== undefined) { const s = P.shots[t.dataset.trim]; s.trimIn = +t.value; $(`#trimv${t.dataset.trim}`).textContent = s.trimIn.toFixed(2) + " sn"; save(); return; }
   if (t.dataset.fx !== undefined || t.dataset.fy !== undefined) { const i = +(t.dataset.fx ?? t.dataset.fy); shotFrameSet(i, t.dataset.fx !== undefined ? "ox" : "oy", +t.value);
