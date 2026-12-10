@@ -332,7 +332,7 @@ function drawIcon(x, kind, cx, cy, s) {
 }
 function legalBar(x, W, H, u) {
   if (!P.legal) return 0;
-  const fs = Math.round(Math.max(15, 21 * u)); x.font = `700 ${fs}px ${FONT}`; const lines = wrap(x, P.legal, W * 0.92); const lh = fs * 1.35; const bh = lines.length * lh + fs * 0.9;
+  const fs = Math.round(Math.max(15, (H > W ? 24 : 21) * u)); x.font = `700 ${fs}px ${FONT}`; const lines = wrap(x, P.legal, W * 0.92); const lh = fs * 1.35; const bh = lines.length * lh + fs * 0.9;
   x.fillStyle = "rgba(10,12,10,.78)"; x.fillRect(0, H - bh, W, bh); x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle";
   lines.forEach((ln, i) => x.fillText(ln, W / 2, H - bh + fs * 0.45 + lh * (i + 0.5))); x.textBaseline = "alphabetic"; return bh;
 }
@@ -349,20 +349,20 @@ function paintCampaign(x, W, H, { claim, end, layer = "all" } = {}, logo, logo2)
     legalBar(x, W, H, u); return;
   }
   if (layer === "all" || layer === "static") {
-    if (store && (P.logoPos || "tr") !== "none") { const pos = P.logoPos || "tr"; const [w, h] = fitImg(store, W * (P.logoSize || 22) / 100 * (vert ? 1.25 : 0.9), H * 0.07);
+    if (store && (P.logoPos || "tr") !== "none") { const pos = P.logoPos || "tr"; const [w, h] = fitImg(store, W * (P.logoSize || 22) / 100 * (vert ? 1.45 : 0.9), H * (vert ? 0.06 : 0.08));
       const lx = pos[1] === "r" ? W - w - side : side, ly = pos[0] === "t" ? top : H * (vert ? 0.78 : 0.82) - h;
       x.globalAlpha = (P.logoOpacity ?? 100) / 100; shadowed(x, () => x.drawImage(store, lx, ly, w, h), 14 * u); x.globalAlpha = 1; }
     legalBar(x, W, H, u);
   }
   if (layer === "all" || layer === "fade") {
     const pos = P.logoPos || "tr"; const right = pos === "none" || pos[1] === "r";
-    if (claim) { const r = 80 * u; const cx = right ? W - side - r : side + r; const cy = top + (store ? H * 0.07 : 0) + r + 22 * u;
+    if (claim) { const r = (vert ? 100 : 80) * u; const cx = right ? W - side - r : side + r; const cy = top + (store ? H * 0.07 : 0) + r + 22 * u;
       shadowed(x, () => { x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fillStyle = P.badgeColor || "#1f5a3d"; x.fill(); }, 18 * u, 0.45);
       x.beginPath(); x.arc(cx, cy, r - 3 * u, 0, Math.PI * 2); x.lineWidth = 5 * u; x.strokeStyle = "#fff"; x.stroke();
       drawIcon(x, badgeIcon(claim), cx, cy - r * 0.32, r * 0.3);
-      const fs = Math.round(19 * u); x.font = `800 ${fs}px ${FONT}`; x.fillStyle = "#fff"; x.textAlign = "center";
+      const fs = Math.round(r * 0.24); x.font = `800 ${fs}px ${FONT}`; x.fillStyle = "#fff"; x.textAlign = "center";
       let lines = wrap(x, claim.toLocaleUpperCase("tr"), r * 1.45).slice(0, 3); lines.forEach((ln, i) => x.fillText(ln, cx, cy + r * 0.18 + i * fs * 1.15 + (lines.length === 1 ? fs * 0.5 : 0))); }
-    if (brand) { const [w, h] = fitImg(brand, W * (vert ? 0.2 : 0.12), H * (vert ? 0.06 : 0.1)); const by = H * (vert ? 0.79 : 0.87) - h; shadowed(x, () => x.drawImage(brand, (W - w) / 2, by, w, h), 12 * u); }
+    if (brand) { const [w, h] = fitImg(brand, W * (vert ? 0.24 : 0.12), H * (vert ? 0.07 : 0.1)); const by = H * (vert ? 0.79 : 0.87) - h; shadowed(x, () => x.drawImage(brand, (W - w) / 2, by, w, h), 12 * u); }
   }
 }
 async function drawOverlay(W, H, opts = {}) {
