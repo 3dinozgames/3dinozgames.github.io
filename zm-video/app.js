@@ -503,6 +503,15 @@ const PLATFORMS = {
 const fmtDate = t => t ? new Date(t).toLocaleString("tr", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 function projStatus(p) {
   if (p.wz?.running) return ["warn", "Üretiliyor…"];
+  const ws = p.wz?.shots || []; const game = p.cat === "game";
+  if (p.wz?.final) return ["ok", "Video hazır"];
+  if (ws.length && ws.every(s => s.video)) return ["ok", "Videolar hazır"];
+  if (ws.some(s => s.videoDraft && !s.videoOK && !s.video)) return ["warn", "Video onayı bekliyor"];
+  if (ws.length && ws.every(s => s.frame)) return ["ok", game ? "Görseller hazır" : "Kareler hazır"];
+  if (ws.some(s => s.frameDraft && !s.frameOK && !s.frame)) return ["warn", "Onay bekliyor"];
+  if (ws.some(s => s.frameDraft)) return ["warn", "Yüksek çözünürlük bekliyor"];
+  if (ws.length) return ["", game ? "Konseptler hazır" : "Plan hazır"];
+  if (p.cat === null) return ["", "Kategori seçilmedi"];
   if (p.exports?.length) return ["ok", "Video hazır"];
   if (p.shots?.some(s => s.takes?.some(t => t.blob))) return ["warn", "Üretimde"];
   if (p.boardApproved) return ["ok", "Storyboard onaylı"];
@@ -515,12 +524,15 @@ const VIEWS = {
     <div class="card row"><input type="text" id="newName" placeholder="Yeni proje adı, ör. Lumberjack kış reklamı" style="flex:1;min-width:240px"><button data-act="createProj">+ Yeni proje oluştur</button></div>
     ${projects.length ? `<div class="projgrid">${projects.map(p => { const [cls, st] = projStatus(p); const thumbs = (p.products || []).filter(x => x.img).slice(0, 3); const ex = p.exports?.[0];
       return `<div class="pcard ${p.isDemo ? "demo" : ""}" data-act="openProj" data-id="${p.id}">
-        <div class="pthumb">${(() => { const frames = [...(p.wz?.shots || []).map(x => x.frame), ...(p.shots || []).map(x => x.startFrame)].filter(Boolean);
+        <div class="pthumb">${(() => { const frames = [...(p.wz?.shots || []).map(x => x.frame || x.frameDraft), ...(p.shots || []).map(x => x.startFrame)].filter(Boolean);
             const imgs = frames.length ? frames.slice(0, 3) : thumbs.map(x => x.cutout || x.img);
             return imgs.length ? imgs.map(b => `<img data-blob="${b}">`).join("") : ex ? `<video data-blob="${ex.blob}" muted playsinline preload="auto"></video>` : `<span class="muted">Görsel yok</span>`; })()}</div>
         <div class="pbody"><div class="row" style="flex-wrap:nowrap">${p.isDemo ? `<span class="tag demo">ÖRNEK PROJE</span>` : ""}<b class="pname">${esc(p.name)}</b><div class="grow"></div><span class="tag ${cls}">${st}</span></div>
-          <div class="muted small">${esc(p.brand || "Marka girilmedi")} · ${p.format} · ${p.duration} sn</div>
-          <div class="muted small">${(p.products || []).filter(x => x.img).length} ürün · ${(p.shots || []).length} sahne · ${(p.exports || []).length} video</div>
+          ${p.cat === "game" ? (() => { const ws = p.wz?.shots || []; const cn = new Set(ws.map(x => x.cid)).size;
+            return `<div class="muted small">${esc(p.game?.title || "Oyun adı girilmedi")} · Mobil oyun reklamı · ${(p.game?.sizes || []).join(" / ")}</div>
+          <div class="muted small">${cn} konsept · ${ws.length} görsel · ${ws.filter(x => x.frameDraft || x.frame).length} taslak · ${ws.filter(x => x.frameOK || x.frame).length} onaylı</div>`; })()
+          : `<div class="muted small">${esc(p.brand || "Marka girilmedi")} · ${p.format} · ${p.duration} sn</div>
+          <div class="muted small">${(p.products || []).filter(x => x.img).length} ürün · ${(p.wz?.shots || []).length || (p.shots || []).length} sahne · ${(p.exports || []).length + (p.wz?.final ? 1 : 0)} video</div>`}
           <div class="muted small">Son değişiklik: ${fmtDate(p.updated || p.created)}</div>
           <div class="row" style="margin-top:10px"><button data-act="openProj" data-id="${p.id}">Aç</button><button class="ghost sm" data-act="dupProjId" data-id="${p.id}">Kopyala</button>${p.isDemo ? `<button class="ghost sm" data-act="resetDemo" data-id="${p.id}">Demoyu sıfırla</button>` : `<button class="danger sm" data-act="delProjId" data-id="${p.id}">Sil</button>`}</div>
           ${p.isDemo ? `<div class="small" style="margin-top:8px;color:var(--mut)">Paneli tanımak için hazır örnek. Kendi reklamınız için "Bu örnekten başla"ya basın; ürün, logo ve tarif yeni projenize kopyalanır.</div><button data-act="fromDemo" data-id="${p.id}" style="margin-top:10px;width:100%">Bu örnekten kendi projemi başlat →</button>` : ""}</div></div>`; }).join("")}</div>`
