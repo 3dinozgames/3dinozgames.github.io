@@ -20,7 +20,7 @@ update zm_jobs set status='üretiliyor', message='…', updated_at=now() where i
 
 ## 3. Üret (payload: format, direction.prompt, products[].images, people, mood, shots[])
 - Görseller: `products[].images` (imzalı URL, 14 gün) → `media_import_url` → media_id.
-- **frames_draft**: `payload.imageModel` (varsayılan `nano_banana_3`), `resolution: "1k"`, `aspect_ratio: format`, image_references = ürün (+kişi, +mood) fotoğrafları.
+- **frames_draft**: `payload.imageModel` (varsayılan `nano_banana_3`; panelde 11 model seçilebilir — modelin desteklediği taslak çözünürlüğünü kullan: Kling 2k, Soul 1.5k, diğerleri 1k; Soul modelleri tek referans alır), `aspect_ratio: format`, image_references = ürün (+kişi, +mood) fotoğrafları.
   Prompt = shot.framePrompt + direction.prompt'tan ilgili kısım + shot.note (varsa kullanıcı notu). Fiziksel olarak doğru poz, ürün birebir.
 - **frames_final**: onaylı taslağı aynen koru → `upscale_image` (4k) taslak job_id ile. (Yeni üretim değil.)
 - **videos_draft**: `seedance_2_5`, `mode: "omni_reference"`, `start_image` = shot.frame, `resolution: "480p"`, `draft: true`,

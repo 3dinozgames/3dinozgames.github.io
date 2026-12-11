@@ -5,8 +5,22 @@
 "use strict";
 const CMODE = true;
 const CRED = { frames_draft: 0.5, frames_final: 3, videos_draft: 15, videos_final: 80 };
-const CM_MODELS = { image: { nano_banana_3: "Nano Banana 3 (önerilen)", nano_banana_2_1: "Nano Banana 2.1" }, video: { seedance_2_5: "Seedance 2.5 (taslak → 1080p)" } };
-document.addEventListener("change", e => { const k = e.target.dataset?.cmpick; if (!k || !P) return; P["c" + k + "Model"] = e.target.value; save(); });
+const CM_IMG = [
+  ["nano_banana_3", "Nano Banana 3", 0.5, "önerilen"],
+  ["nano_banana_pro", "Nano Banana Pro", 2],
+  ["nano_banana_2_1", "Nano Banana 2.1", 1.5],
+  ["gpt_image_2_6", "GPT Image 2.6", 1],
+  ["seedream_5_5", "Seedream 5.5", 1],
+  ["flux_3_1_image", "FLUX 3.1", 1],
+  ["kling_image_4_0", "Kling Image 4.0", 2],
+  ["grok_image_2_0", "Grok Image 2.0", 2],
+  ["cinematic_studio_2_5", "Cinema Studio 2.5", 2],
+  ["soul_cinematic", "Soul Cinema", 0.12, "tek referans"],
+  ["soul_2", "Higgsfield Soul 2.0", 0.12, "tek referans"]
+];
+const CM_MODELS = { image: Object.fromEntries(CM_IMG.map(([id, n, cr, t]) => [id, `${n}${t ? " (" + t + ")" : ""} · ~${String(cr).replace(".", ",")} kr`])), video: { seedance_2_5: "Seedance 2.5 (taslak → 1080p)" } };
+const imgCred = () => (CM_IMG.find(m => m[0] === (P?.cimageModel || "nano_banana_3")) || CM_IMG[0])[2];
+document.addEventListener("change", e => { const k = e.target.dataset?.cmpick; if (!k || !P) return; P["c" + k + "Model"] = e.target.value; save(); render(); });
 const JOB_LABEL = { frames_draft: "Taslak kareler", frames_final: "Yüksek çözünürlüklü kareler", videos_draft: "Taslak videolar (480p)", videos_final: "Son videolar (1080p)" };
 let cJobs = [], cPollBusy = false, cNoteOpen = null;
 
@@ -23,7 +37,7 @@ function shotsFor(kind) { const w = W();
   if (kind === "videos_draft") return w.shots.filter(s => s.frame && (!s.videoDraft || s.cnoteV));
   if (kind === "videos_final") return w.shots.filter(s => s.videoOK && s.videoDraftJob && !s.video);
   return []; }
-const credOf = (kind, n) => Math.round(n * CRED[kind] * 10) / 10;
+const credOf = (kind, n) => Math.round(n * (kind === "frames_draft" ? imgCred() : CRED[kind]) * 10) / 10;
 
 async function buildPayload(kind, shots) { const w = W();
   const prodIds = new Set(shots.map(s => s.productId)); const prods = P.products.filter(p => p.img);
@@ -108,7 +122,7 @@ function cBoard() { const w = W(); const sh = w.shots; const busy = !!openJob();
   const allOK = sh.length && sh.every(s => s.frameOK || s.frame); const allFinal = sh.length && sh.every(s => s.frame);
   const noted = sh.filter(s => s.cnote).length; const missing = sh.filter(s => !s.frameDraft).length;
   let bar = "";
-  if (missing || noted) bar = cAction("frames_draft", missing === sh.length ? "Taslak kareleri iste" : `Taslakları iste (${missing ? missing + " eksik" : ""}${missing && noted ? ", " : ""}${noted ? noted + " notlu" : ""})`, "Nano Banana 3, ~0,5 kredi/kare");
+  if (missing || noted) bar = cAction("frames_draft", missing === sh.length ? "Taslak kareleri iste" : `Taslakları iste (${missing ? missing + " eksik" : ""}${missing && noted ? ", " : ""}${noted ? noted + " notlu" : ""})`, "seçili kare modeliyle");
   else if (!allOK) bar = `<span class="muted">Her kareyi <b>Onayla</b> ya da <b>Not ile yeniden</b> deyin. Hepsi onaylanınca yüksek çözünürlüğe geçilir.</span>`;
   else if (!allFinal) bar = cAction("frames_final", "Onaylı kareleri yüksek çözünürlükte üret", "3 kredi/kare");
   else bar = `<button class="big" data-step="w3">Videoya geç →<small>taslak videolarla başlayacağız</small></button>`;
