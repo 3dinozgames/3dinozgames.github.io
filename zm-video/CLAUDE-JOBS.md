@@ -41,4 +41,6 @@ Hata olursa: `status='hata', message='…'`. Proje id: `select project_id from z
 - Her görselin kendi boyutu vardır: `shot.ar` (4:5, 1:1, 9:16) → `aspect_ratio` olarak kullan. `shot.refs`: önce bu indeksteki referansları ver, sonra kalanlar (en fazla 8).
 - `framePrompt` başlığı (`shot.headline`) ve CTA'yı (`shot.cta`) tam yazımıyla içerir; yazı yapay zekâ tarafından görsele çizilir. Taslakta yazım hatası varsa sonuç notunda belirt.
 - frames_draft: `payload.imageModel` (varsayılan nano_banana_3), 1k. frames_final: `upscale_image` 4k (2 kredi/görsel). Sonuçlar `zm_results` field `frameDraft` / `frame`.
+- `game.refKinds` içinde "ÖNCEKİ REKLAM" olanlar stüdyonun eski reklamlarıdır: yalnızca stil referansı, yazı ve sahne kopyalanmaz.
+- Rozetler büyük ve okunur olmalı (her biri görsel genişliğinin ~%30u).
 - Video işi yoktur.
