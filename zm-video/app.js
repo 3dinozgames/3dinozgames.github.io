@@ -122,6 +122,8 @@ function newProject(name = "Yeni proje") {
 }
 let P = null, projects = [];
 let saveT;
+async function removeProject(p) { if (P?.id === p.id) clearTimeout(saveT); projects = projects.filter(x => x.id !== p.id); if (P?.id === p.id) P = projects[0] || null;
+  if (localStorage.getItem("zm-last") === p.id) localStorage.removeItem("zm-last"); render(); await DB.del("projects", p.id); await Cloud.remove(p.id); toast(`"${p.name}" silindi`); }
 function save() { if (!P) return; P.updated = Date.now(); clearTimeout(saveT); const p = P; saveT = setTimeout(() => { DB.put("projects", p.id, p); Cloud.queue(p); }, 300); }
 /* ---------- Demo proje: paneli anlatmak ve denemek için her zaman listede ---------- */
 /* demo/demo.json: gerçek girdilerle baştan sona üretilmiş örnek projenin dosyaları */
@@ -837,9 +839,9 @@ const ACTS = {
   resetDemo: async el => { if (!confirm("Demo proje ilk haline dönsün mü? Demoda yaptığınız değişiklikler silinir.")) return; const old = projects.find(p => p.id === el.dataset.id);
     const p = await buildDemo(old.id); projects = projects.map(x => x.id === p.id ? p : x); if (P?.id === p.id) P = p; toast("Demo sıfırlandı"); render(); },
   dupProjId: async el => { const src = projects.find(p => p.id === el.dataset.id); const c = structuredClone(src); c.id = "p_" + uid(); c.name = c.name.replace(/^DEMO · /, "") + " (kopya)"; c.isDemo = false; c.created = c.updated = Date.now(); c.owner = Cloud.uid() || undefined; await DB.put("projects", c.id, c); Cloud.queue(c); projects.unshift(c); render(); },
-  delProjId: async el => { const p = projects.find(x => x.id === el.dataset.id); if (!confirm(`"${p.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", p.id); Cloud.remove(p.id); projects = projects.filter(x => x !== p); if (P?.id === p.id) P = projects[0] || null; render(); },
+  delProjId: async el => { const p = projects.find(x => x.id === el.dataset.id); if (!p) return; if (!confirm(`"${p.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await removeProject(p); },
   dupProj: async () => { const c = structuredClone(P); c.id = "p_" + uid(); c.name = c.name.replace(/^DEMO · /, "") + " (kopya)"; c.isDemo = false; c.created = Date.now(); c.owner = Cloud.uid() || undefined; await DB.put("projects", c.id, c); Cloud.queue(c); projects.unshift(c); P = c; localStorage.setItem("zm-last", c.id); render(); },
-  delProj: async () => { if (P.isDemo) { toast("Demo proje silinemez; Projelerim sayfasından sıfırlayabilirsiniz."); return; } if (!confirm(`"${P.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await DB.del("projects", P.id); Cloud.remove(P.id); projects = projects.filter(x => x.id !== P.id); P = projects[0] || null; step = "home"; render(); },
+  delProj: async () => { if (P.isDemo) { toast("Demo proje silinemez; Projelerim sayfasından sıfırlayabilirsiniz."); return; } if (!confirm(`"${P.name}" projesi silinsin mi? Bu geri alınamaz.`)) return; await removeProject(P); step = "home"; render(); },
   addClaim: el => { P.products[el.dataset.i].claims.push({ text: "", verified: false }); save(); render(); },
   delClaim: el => { P.products[el.dataset.i].claims.splice(el.dataset.j, 1); save(); render(); },
   delItem: el => { if (!confirm("Silinsin mi?")) return; if (el.dataset.list === "shots") unapprove(); const arr = P[el.dataset.list]; const [x] = arr.splice(el.dataset.i, 1); if (el.dataset.list === "models") P.outfits = P.outfits.filter(o => o.modelId !== x.id); save(); render(); },

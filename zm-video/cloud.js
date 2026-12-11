@@ -65,7 +65,7 @@ const Cloud = {
     const { data, error } = await this.sb.from("projects").select("id,data,updated_at").eq("deleted", false);
     if (error) { this.setState("err"); return false; }
     const ids = new Set();
-    for (const row of data || []) { ids.add(row.id); const cp = row.data; cp.owner = this.uid(); const lp = projects.find(x => x.id === row.id);
+    for (const row of data || []) { if (this.deleted.has(row.id)) continue; ids.add(row.id); const cp = row.data; cp.owner = this.uid(); const lp = projects.find(x => x.id === row.id);
       if (!lp || (cp.updated || 0) > (lp.updated || 0)) { if ((typeof wzBusy !== "undefined" && wzBusy) && P?.id === row.id) continue; await DB.put("projects", cp.id, cp);
         projects = lp ? projects.map(x => x.id === cp.id ? cp : x) : [...projects, cp]; if (P?.id === cp.id) P = cp; ch = true; } }
     /* bu tarayıcıda olup bulutta olmayan, sahibi belli olmayan (eski) projeleri bu hesaba aktar */
@@ -73,7 +73,7 @@ const Cloud = {
     if (ch) projects.sort((a, b) => (b.isDemo - a.isDemo) || (b.updated || b.created) - (a.updated || a.created));
     this.flush(); return ch;
   },
-  queue(p) { if (!this.user || !p || p.isDemo) return; p.owner ||= this.uid(); this.q.set(p.id, p); this.setState("pending"); clearTimeout(this.qt); this.qt = setTimeout(() => this.flush(), 1500); },
+  queue(p) { if (!this.user || !p || p.isDemo || this.deleted.has(p.id)) return; p.owner ||= this.uid(); this.q.set(p.id, p); this.setState("pending"); clearTimeout(this.qt); this.qt = setTimeout(() => this.flush(), 1500); },
   blobIds(p) { const s = new Set(); JSON.stringify(p).replace(/"(b_[a-z0-9]{4,})"/g, (_, id) => (s.add(id), "")); return [...s]; },
   async flush() {
     if (this.busy || !this.user || !this.q.size || !navigator.onLine) return; this.busy = true; this.setState("saving");
@@ -99,7 +99,9 @@ const Cloud = {
     const { data, error } = await this.sb.storage.from("zm").download(`${this.uid()}/${id}`); if (error || !data) return null;
     await DB.put("blobs", id, data); this.uploaded.add(id); return data;
   },
-  async remove(id) { this.q.delete(id); if (this.user) await this.sb.from("projects").delete().eq("id", id); },
+  deleted: new Set(JSON.parse(localStorage.getItem("zm-deleted") || "[]")),
+  async remove(id) { this.q.delete(id); this.deleted.add(id); try { localStorage.setItem("zm-deleted", JSON.stringify([...this.deleted].slice(-200))); } catch { }
+    if (this.user) { const { error } = await this.sb.from("projects").delete().eq("id", id); if (error) { console.warn("silme", error); toast("Proje buluttan silinemedi: " + error.message, 6000); } } },
   setState(s) { this.state = s; const el = document.getElementById("cloudState"); if (!el) return;
     const t = { ok: ["☁ Kaydedildi", "on"], saving: ["☁ Kaydediliyor…", ""], pending: ["☁ Kaydedilecek", ""], err: ["☁ Kaydedilemedi", "err"] }[s] || ["", ""];
     el.textContent = t[0]; el.className = "pill " + t[1]; el.title = s === "err" ? `${this.lastErr || ""} — 20 sn'de bir tekrar denenecek` : this.lastErr || ""; },
