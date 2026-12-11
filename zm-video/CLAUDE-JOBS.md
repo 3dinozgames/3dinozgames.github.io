@@ -43,4 +43,5 @@ Hata olursa: `status='hata', message='…'`. Proje id: `select project_id from z
 - frames_draft: `payload.imageModel` (varsayılan nano_banana_3), 1k. frames_final: `upscale_image` 4k (2 kredi/görsel). Sonuçlar `zm_results` field `frameDraft` / `frame`.
 - `game.refKinds` içinde "ÖNCEKİ REKLAM" olanlar stüdyonun eski reklamlarıdır: yalnızca stil referansı, yazı ve sahne kopyalanmaz.
 - Rozetler büyük ve okunur olmalı (her biri görsel genişliğinin ~%30u).
+- `game.purpose = "update"` ise reklam yeni güncellemeyi tanıtır (`game.update.notes`); "YENİ GÜNCELLEME" referansları sahnenin kahramanıdır.
 - Video işi yoktur.

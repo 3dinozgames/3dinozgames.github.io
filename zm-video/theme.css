@@ -446,3 +446,5 @@ button.danger.ghost{color:#ff8a7a!important;border-color:#ff8a7a55!important}
 .pf.all.on{border-color:#F7F7F8 !important;background:#ffffff18 !important}
 .pf.product.on{border-color:#22C55E !important;background:#22C55E1f !important;color:#5EE38C !important}
 .pf.game.on{border-color:#3B82F6 !important;background:#3B82F61f !important;color:#7FB2FF !important}
+.gupd{margin:6px 0 10px;padding:14px;border-radius:14px;border:1.5px dashed #3B82F666;background:#3B82F60d}
+.gupd .gdrop{margin-top:6px}
