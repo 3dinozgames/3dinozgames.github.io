@@ -170,3 +170,6 @@ Object.assign(ACTS, {
   cEdit: () => { const w = W(); w.forceEdit = true; w.final = null; runVideos(); },
   cDl: async e => { const w = W(); if (!w.final) return; const u = await blobURL(w.final); const a = document.createElement("a"); a.href = u; a.download = `${(P.name || "reklam").replace(/[^\p{L}\p{N}_-]+/gu, "-")}_${(P.format || "").replace(":", "x")}.mp4`; a.click(); },
 });
+// Mobil: üst barın yüksekliğini adım şeridine bildir
+(() => { const t = document.querySelector(".top"); if (!t || !window.ResizeObserver) return; new ResizeObserver(() => document.documentElement.style.setProperty("--toph", t.offsetHeight + "px")).observe(t); })();
+(() => { const n = document.getElementById("steps"); if (!n) return; new MutationObserver(() => { if (innerWidth > 760) return; const a = n.querySelector("a.on"); if (a) n.scrollLeft = a.offsetLeft - 12; }).observe(n, { childList: true }); })();
