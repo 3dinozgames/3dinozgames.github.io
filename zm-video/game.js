@@ -18,7 +18,8 @@ function G() {
   if (!g.stores) g.stores = [g.ios && "ios", g.android && "android"].filter(Boolean);
   return g; }
 const gAll = () => { const g = G(); return [g.icon, ...(g.own || []), ...(g.shots || [])].filter(Boolean); };
-const gRefs = () => { const g = G(); return [g.logo, ...(g.prev || []).slice(0, 3), ...gAll().filter(id => !g.off?.[id])].filter(Boolean); };
+const gRefs = () => { const g = G(); return [g.logo, ...gPrevOn(), ...gAll().filter(id => !g.off?.[id])].filter(Boolean); };
+const gPrevOn = () => { const g = G(); const p = g.prev || []; const on = (g.prevOn || p.slice(0, 3)).filter(id => p.includes(id)); return on.slice(0, 3); };
 const gKind = id => { const g = G(); return id === g.logo ? "OYUN LOGOSU (resmi logo, birebir kullanılmalı)" : (g.prev || []).includes(id) ? "ÖNCEKİ REKLAM — yalnızca stil referansı (renk, tipografi, kompozisyon dili); yazısını ve sahnesini kopyalama" : id === g.icon ? "oyun ikonu" : (g.own || []).includes(id) ? "kendi dosyanız" : "mağaza ekran görüntüsü"; };
 const gOK = () => { const g = G(); return !!g.title.trim() && !!g.logo; };
 const gCta = () => { const g = G(); return (g.cta || "").trim() || (g.lang === "en" ? "Play Now" : "Hemen Oyna"); };
@@ -72,8 +73,8 @@ VIEWS.g_game = () => { const g = G(); const all = gAll(); const on = gRefs().len
   <div class="card"><div class="row" style="gap:8px;align-items:baseline"><b>Oyunun logosu</b><span class="tag ${g.logo ? "ok" : "warn"}">${g.logo ? "yüklendi" : "zorunlu"}</span></div>
     <div class="glogo-row">${g.logo ? `<div class="glogo"><img data-blob="${g.logo}"></div><div class="small muted">Reklamlarda bu logo kullanılır. Şeffaf arka planlı PNG en iyi sonucu verir.<div class="row" style="gap:6px;margin-top:8px"><label class="btn sm ghost">Değiştir<input type="file" accept="image/png,image/*" data-glogo="1" hidden></label><button class="sm ghost danger" data-act="gLogoDel">Kaldır</button></div></div>`
       : `<label class="gdrop glogo-drop" data-gdrop="logo"><input type="file" accept="image/png,image/*" data-glogo="1" hidden><b>+ Oyun logosunu yükleyin</b><span>Şeffaf arka planlı PNG önerilir · sürükleyip bırakabilirsiniz</span></label>`}</div></div>
-  <div class="card"><div class="row" style="gap:8px;align-items:baseline"><b>Önceki reklamlar</b><span class="tag">isteğe bağlı</span><span class="small muted">Daha önce yayınladığınız reklamlar stil referansı olur (renk, yazı stili, düzen). Yazıları ve sahneleri kopyalanmaz. En fazla 3 tanesi kullanılır.</span></div>
-    ${(g.prev || []).length ? `<div class="gassets">${g.prev.map((id, k) => `<div class="gthumb ${k > 2 ? "off" : ""}"><img data-blob="${id}"><span class="gk">Reklam ${k + 1}</span>${k > 2 ? `<span class="goff">kullanılmıyor</span>` : `<span class="gon">✓</span>`}<button class="gx" data-act="gPrevDel" data-id="${id}" title="Sil" aria-label="Sil">✕</button></div>`).join("")}</div>` : ""}
+  <div class="card"><div class="row" style="gap:8px;align-items:baseline"><b>Önceki reklamlar</b><span class="tag">isteğe bağlı</span><span class="small muted">Daha önce yayınladığınız reklamlar stil referansı olur (renk, yazı stili, düzen). Yazıları ve sahneleri kopyalanmaz. En fazla 3 tanesi kullanılır; hangilerinin kullanılacağını görsele tıklayarak seçin (${gPrevOn().length}/3 seçili).</span></div>
+    ${(g.prev || []).length ? `<div class="gassets">${g.prev.map((id, k) => { const on = gPrevOn().includes(id); return `<div class="gthumb ${on ? "" : "off"}"><img data-blob="${id}" data-act="gPrevTog" data-id="${id}" title="${on ? "Referanslardan çıkar" : "Referans olarak seç"}"><span class="gk">Reklam ${k + 1}</span>${on ? `<span class="gon">✓</span>` : `<span class="goff">seçilmedi</span>`}<button class="gx" data-act="gPrevDel" data-id="${id}" title="Sil" aria-label="Sil">✕</button></div>`; }).join("")}</div>` : ""}
     <label class="gdrop" data-gdrop="prev"><input type="file" accept="image/*" multiple data-gprev="1" hidden><b>+ Önceki reklam görsellerini ekle</b><span>Sürükleyip bırakın ya da tıklayıp seçin</span></label></div>
   <div class="card"><div class="row" style="gap:8px;align-items:baseline"><b>Görseller</b><span class="small muted">${all.length ? `${on - (g.logo ? 1 : 0)} / ${all.length} görsel referans olarak kullanılacak · görsele tıklayınca açılır/kapanır` : "Henüz görsel yok"}</span></div>
     ${all.length ? `<div class="gassets">${all.map(thumb).join("")}</div>` : ""}
@@ -135,7 +136,7 @@ function gCompose(s) { const g = G(); const ar = s.ar || "4:5"; const base = s.b
   return `${g.useLogo ? G_LAYOUT_LOGO[ar] : G_LAYOUT[ar]} ${base} The headline reads exactly "${s.headline}" in large bold type; the CTA button reads exactly "${s.cta}".`
     + (g.useLogo ? ` Use the official game logo from reference image 0 exactly as it is — same letters, colors, outline and shape, not redrawn or restyled, not cropped — placed at the top center${ar === "9:16" ? " below the top safe zone" : ""}.` : " Do not show the game logo.")
     + (badges ? ` Directly under the CTA button place ${badges}, LARGE and clearly legible: each badge about 30% of the image width (two badges side by side together about 64% of the width), the same height as each other, standard black badge design with crisp white text.` : " No store badges.")
-    + (() => { const p = (g.prev || []).slice(0, 3); if (!p.length) return ""; const off = g.logo ? 1 : 0; const ix = p.map((_, k) => k + off); return ` Match the overall visual style of the studio's previous ads (reference image${ix.length > 1 ? "s" : ""} ${ix.join(", ")}): color grading, typography and button treatment — without copying their text or scene.`; })()
+    + (() => { const p = gPrevOn(); if (!p.length) return ""; const off = g.logo ? 1 : 0; const ix = p.map((_, k) => k + off); return ` Match the overall visual style of the studio's previous ads (reference image${ix.length > 1 ? "s" : ""} ${ix.join(", ")}): color grading, typography and button treatment — without copying their text or scene.`; })()
     + " Keep the game's art style, characters and UI exactly as in the reference images. No other text anywhere."; }
 async function planGame() { const g = G(), w = W(); if (gBusy) return; if (!AUTH()) return askKey();
   if (w.shots.length && !confirm("Mevcut konseptler ve görseller silinip yeniden hazırlansın mı?")) return;
@@ -211,7 +212,7 @@ async function gFetch() { const g = G(); if (gBusy) return; if (!AUTH()) return 
     if (got) toast(`${got} görsel ve oyun bilgileri alındı`); else toast(err ? "Mağaza okunamadı: " + err : "Yeni görsel bulunamadı", 6000);
   } finally { gBusy = ""; save(); render(); } }
 async function gSetLogo(f) { if (!f?.type?.startsWith("image/")) return toast("Logo bir görsel dosyası olmalı"); G().logo = await putBlob(f); save(); render(); toast("Logo yüklendi"); }
-async function gAddPrev(files) { const g = G(); g.prev ||= []; let n = 0; for (const f of files) { if (!f.type?.startsWith("image/")) continue; g.prev.push(await putBlob(await toJpeg(f))); n++; } if (n) { save(); render(); toast(`${n} önceki reklam eklendi`); } }
+async function gAddPrev(files) { const g = G(); g.prev ||= []; let n = 0; for (const f of files) { if (!f.type?.startsWith("image/")) continue; const id = await putBlob(await toJpeg(f)); g.prev.push(id); if (g.prevOn && g.prevOn.length < 3) g.prevOn.push(id); n++; } if (n) { save(); render(); toast(`${n} önceki reklam eklendi`); } }
 async function gAddFiles(files) { const g = G(); let n = 0; for (const f of files) { if (!f.type?.startsWith("image/")) continue; g.own.push(await putBlob(await toJpeg(f))); n++; } if (n) { save(); render(); toast(`${n} görsel eklendi`); } }
 
 /* ---------- indirme ---------- */
@@ -232,7 +233,8 @@ Object.assign(ACTS, {
   gHook: el => { const g = G(); const v = el.dataset.v; g.hooks = g.hooks.includes(v) ? g.hooks.filter(x => x !== v) : [...g.hooks, v]; save(); render(); },
   gCount: el => { G().count = +el.dataset.v; save(); render(); },
   gStore: el => { const g = G(); const v = el.dataset.v; g.stores = g.stores.includes(v) ? g.stores.filter(x => x !== v) : ["ios", "android"].filter(x => x === v || g.stores.includes(x)); save(); render(); },
-  gPrevDel: el => { const g = G(); g.prev = (g.prev || []).filter(x => x !== el.dataset.id); save(); render(); },
+  gPrevDel: el => { const g = G(); const id = el.dataset.id; g.prev = (g.prev || []).filter(x => x !== id); if (g.prevOn) g.prevOn = g.prevOn.filter(x => x !== id); save(); render(); },
+  gPrevTog: el => { const g = G(); const id = el.dataset.id; const on = gPrevOn(); if (on.includes(id)) g.prevOn = on.filter(x => x !== id); else { if (on.length >= 3) return toast("En fazla 3 reklam seçebilirsiniz; önce birini kaldırın"); g.prevOn = [...on, id]; } save(); render(); },
   gLogoDel: () => { G().logo = null; save(); render(); },
   gPlan: () => planGame(),
   gDl: el => { const i = +el.dataset.i; gDownload(W().shots[i], i); },
