@@ -108,7 +108,7 @@ Rules:
 const G_LAYOUT = {
   "4:5": "Vertical 4:5 feed ad. Headline in the upper 22% of the image, CTA button in the lower 18%, both centered with comfortable side margins.",
   "1:1": "Square 1:1 feed ad. Headline across the top 20%, CTA button in the bottom 16%, centered, comfortable margins.",
-  "9:16": "Vertical 9:16 Story/Reels ad. Keep the top 14% and the bottom 22% free of any text or key elements (Instagram/Facebook UI covers them). Place the headline just below the top 14% and the CTA just above the bottom 22%.",
+  "9:16": "Vertical 9:16 Story/Reels ad. IMPORTANT safe zones: the top 14% and the bottom 22% of the image contain only background (Instagram/Facebook UI covers them). The headline starts below 14% of the image height; the CTA button and any store badges end above 78% of the image height.",
 };
 async function planGame() { const g = G(), w = W(); if (gBusy) return; if (!AUTH()) return askKey();
   if (w.shots.length && !confirm("Mevcut konseptler ve görseller silinip yeniden hazırlansın mı?")) return;
@@ -173,7 +173,7 @@ buildPayload = async function (kind, shots) { const out = await _buildPayloadBas
 
 /* ---------- mağazadan alma ---------- */
 async function gFetch() { const g = G(); if (gBusy) return; if (!AUTH()) return askKey();
-  const urls = [g.ios, g.android].map(x => (x || "").trim()).filter(x => /^https?:\/\//.test(x));
+  const urls = [g.ios, g.android].map(x => ((x || "").match(/https?:\/\/\S+/) || [""])[0]).filter(Boolean);
   if (!urls.length) return toast("App Store ya da Google Play linkini yapıştırın");
   gBusy = "fetch"; render(); let got = 0, err = "";
   try { for (const u of urls) { let j; try { j = await grab(u); } catch (e) { err = e.message; continue; } if (!j || j.blob) continue;
