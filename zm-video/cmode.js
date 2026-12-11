@@ -30,7 +30,12 @@ const lastJob = () => cJobs.find(j => j.project_id === P?.id);
 async function signedUrl(id) { if (!id) return null; if (/^https?:\/\//.test(id)) return id;
   if (!Cloud.uploaded.has(id)) await Cloud.putBlob(id);
   const { data, error } = await Cloud.sb.storage.from("zm").createSignedUrl(`${Cloud.uid()}/${id}`, 14 * 86400); if (error) throw error; return data.signedUrl; }
-async function signAll(ids, max) { const out = []; for (const id of (ids || []).filter(Boolean).slice(0, max)) { try { out.push(await signedUrl(id)); } catch (e) { console.warn("imza", e); } } return out; }
+async function signAll(ids, max) { const out = []; let miss = 0;
+  for (const id of (ids || []).filter(Boolean).slice(0, max)) { let ok = null;
+    for (let k = 0; k < 3 && !ok; k++) { try { ok = await signedUrl(id); } catch (e) { console.warn("imza", id, e); if (/exists|Duplicate/i.test(e?.message || "")) Cloud.uploaded.add(id); await new Promise(r => setTimeout(r, 700 * (k + 1))); } }
+    if (ok) out.push(ok); else miss++; }
+  if (miss) toast(`${miss} referans görsel buluta gönderilemedi; iş eksik referansla gidebilir. Tekrar deneyin.`, 7000);
+  return out; }
 function shotsFor(kind) { const w = W();
   if (kind === "frames_draft") return w.shots.filter(s => !s.frameDraft || s.cnote);
   if (kind === "frames_final") return w.shots.filter(s => s.frameOK && !s.frame);
