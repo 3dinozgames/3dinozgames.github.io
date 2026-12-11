@@ -425,3 +425,12 @@ button.danger.ghost{color:#ff8a7a!important;border-color:#ff8a7a55!important}
 @media(max-width:760px){.catgrid{grid-template-columns:1fr !important}.catcard{min-height:0;padding:20px}.gassets{grid-template-columns:repeat(3,minmax(0,1fr)) !important}main .gconcept .ggrid{grid-template-columns:1fr 1fr !important}.gchip{padding:8px 11px}}
 .gconcept .sbimg{height:auto !important;width:100% !important;max-height:none !important;margin:0}
 .gconcept .sbimg img{width:100%;height:100%;object-fit:cover;display:block}
+.glogo-row{display:flex;gap:16px;align-items:center;margin-top:12px}
+.glogo{width:200px;height:120px;border-radius:12px;border:2px solid #D1FE17;background:repeating-conic-gradient(#222 0 25%,#1a1a1a 0 50%) 0 0/16px 16px;display:grid;place-items:center;padding:10px;flex:0 0 auto}
+.glogo img{max-width:100%;max-height:100%;object-fit:contain}
+.glogo-drop{flex:1;margin-top:0;border-color:#ffd27a88}
+.tag.warn{color:#ffd27a;border-color:#ffd27a66}
+.gcheck{display:flex;align-items:center;gap:8px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--line);margin-top:6px;cursor:pointer;font-size:14px;text-transform:none;letter-spacing:0}
+.gcheck input{width:18px;height:18px;accent-color:#D1FE17;margin:0}
+@media(max-width:760px){.glogo-row{flex-direction:column;align-items:stretch}.glogo{width:100%}}
+.glogo{overflow:hidden}.glogo img{width:auto !important;height:auto !important;max-width:100% !important;max-height:100px !important;object-fit:contain}

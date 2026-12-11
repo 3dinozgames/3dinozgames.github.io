@@ -13,11 +13,14 @@ const G_HOOKS = [
 ];
 const isGame = () => !!P && P.cat === "game";
 function G() {
-  P.game ||= { title: "", ios: "", android: "", desc: "", icon: null, shots: [], own: [], off: {}, lang: "tr", sizes: ["4:5", "9:16"], hooks: ["challenge", "satisfy"], headline: "", cta: "", count: 4, badges: true, note: "" };
-  return P.game; }
+  P.game ||= { title: "", ios: "", android: "", desc: "", logo: null, icon: null, shots: [], own: [], off: {}, lang: "tr", sizes: ["4:5", "9:16"], hooks: ["challenge", "satisfy"], headline: "", cta: "", count: 4, useLogo: true, note: "" };
+  const g = P.game; if (g.useLogo === undefined) g.useLogo = true;
+  if (!g.stores) g.stores = [g.ios && "ios", g.android && "android"].filter(Boolean);
+  return g; }
 const gAll = () => { const g = G(); return [g.icon, ...(g.own || []), ...(g.shots || [])].filter(Boolean); };
-const gRefs = () => gAll().filter(id => !G().off?.[id]);
-const gKind = id => { const g = G(); return id === g.icon ? "oyun ikonu" : (g.own || []).includes(id) ? "kendi dosyanız" : "mağaza ekran görüntüsü"; };
+const gRefs = () => { const g = G(); return [g.logo, ...gAll().filter(id => !g.off?.[id])].filter(Boolean); };
+const gKind = id => { const g = G(); return id === g.logo ? "OYUN LOGOSU (resmi logo, birebir kullanılmalı)" : id === g.icon ? "oyun ikonu" : (g.own || []).includes(id) ? "kendi dosyanız" : "mağaza ekran görüntüsü"; };
+const gOK = () => { const g = G(); return !!g.title.trim() && !!g.logo; };
 const gCta = () => { const g = G(); return (g.cta || "").trim() || (g.lang === "en" ? "Play Now" : "Hemen Oyna"); };
 let gBusy = "";
 
@@ -28,11 +31,11 @@ stepList = function () {
   if (P.cat === null) return [{ k: "s_cat", t: "Kategori", on: true, done: false }];
   const cat = { k: "s_cat", t: "Kategori", on: true, done: true };
   if (!isGame()) return [cat, ..._stepListBase()];
-  const g = G(), w = W(); const okGame = !!g.title.trim() && gRefs().length > 0;
+  const g = G(), w = W(); const okGame = gOK();
   return [cat,
     { k: "g_game", t: "Oyun", on: true, done: okGame },
     { k: "g_msg", t: "Reklam", on: true, lock: !okGame, done: w.shots.length > 0 },
-    { k: "w2", t: "Görseller", on: true, lock: !okGame || !w.shots.length, done: !!w.shots.length && w.shots.every(s => s.frame) },
+    { k: "w2", t: "Görseller", on: true, lock: !w.shots.length, done: !!w.shots.length && w.shots.every(s => s.frame) },
     { k: "s_cost", t: "Maliyet", on: true, done: false }];
 };
 const _renderBase = render;
@@ -56,7 +59,7 @@ const thumb = (id, i) => { const g = G(); const off = !!g.off?.[id];
     <span class="gk">${id === g.icon ? "İkon" : (g.own || []).includes(id) ? "Sizin" : "Mağaza"}</span>${off ? `<span class="goff">kullanılmıyor</span>` : `<span class="gon">✓</span>`}
     <button class="gx" data-act="gDel" data-id="${id}" title="Sil" aria-label="Sil">✕</button></div>`; };
 VIEWS.g_game = () => { const g = G(); const all = gAll(); const on = gRefs().length;
-  return stepHead("Oyun", "Mağaza linkini yapıştırın; ikon, ekran görüntüleri ve açıklama otomatik gelsin. Logo, karakter ya da kendi ekran görüntülerinizi de ekleyebilirsiniz.") + `
+  return stepHead("Oyun", "Mağaza linkini yapıştırın; ikon, ekran görüntüleri ve açıklama otomatik gelsin. Oyunun logosunu ayrıca yükleyin (zorunlu); karakter ya da kendi ekran görüntülerinizi de ekleyebilirsiniz.") + `
   <div class="card"><div class="grid2">
     <div><label>Oyunun adı</label><input type="text" data-g="title" value="${esc(g.title)}" placeholder="ör. Royal Words: Puzzle"></div>
     <div></div>
@@ -66,11 +69,15 @@ VIEWS.g_game = () => { const g = G(); const all = gAll(); const on = gRefs().len
   <div class="row" style="margin-top:12px;gap:10px"><button data-act="gFetch" ${gBusy ? "disabled" : ""}>${gBusy === "fetch" ? "Mağazadan alınıyor…" : "Mağazadan bilgileri getir"}</button><span class="small muted">İki link de verilirse ekran görüntüleri ilk bulunan mağazadan alınır.</span></div>
   ${gBusy === "fetch" ? `<div style="margin-top:10px">${drawLoader("Mağaza sayfası okunuyor…")}</div>` : ""}
   <label style="margin-top:14px">Oyunu kısaca anlatın</label><textarea data-g="desc" rows="4" placeholder="Mağaza açıklaması buraya gelir; oyunun ne olduğunu, öne çıkan anını kendi cümlelerinizle de yazabilirsiniz.">${esc(g.desc)}</textarea></div>
-  <div class="card"><div class="row" style="gap:8px;align-items:baseline"><b>Görseller</b><span class="small muted">${all.length ? `${on} / ${all.length} görsel referans olarak kullanılacak · görsele tıklayınca açılır/kapanır` : "Henüz görsel yok"}</span></div>
+  <div class="card"><div class="row" style="gap:8px;align-items:baseline"><b>Oyunun logosu</b><span class="tag ${g.logo ? "ok" : "warn"}">${g.logo ? "yüklendi" : "zorunlu"}</span></div>
+    <div class="glogo-row">${g.logo ? `<div class="glogo"><img data-blob="${g.logo}"></div><div class="small muted">Reklamlarda bu logo kullanılır. Şeffaf arka planlı PNG en iyi sonucu verir.<div class="row" style="gap:6px;margin-top:8px"><label class="btn sm ghost">Değiştir<input type="file" accept="image/png,image/*" data-glogo="1" hidden></label><button class="sm ghost danger" data-act="gLogoDel">Kaldır</button></div></div>`
+      : `<label class="gdrop glogo-drop" data-gdrop="logo"><input type="file" accept="image/png,image/*" data-glogo="1" hidden><b>+ Oyun logosunu yükleyin</b><span>Şeffaf arka planlı PNG önerilir · sürükleyip bırakabilirsiniz</span></label>`}</div></div>
+  <div class="card"><div class="row" style="gap:8px;align-items:baseline"><b>Görseller</b><span class="small muted">${all.length ? `${on - (g.logo ? 1 : 0)} / ${all.length} görsel referans olarak kullanılacak · görsele tıklayınca açılır/kapanır` : "Henüz görsel yok"}</span></div>
     ${all.length ? `<div class="gassets">${all.map(thumb).join("")}</div>` : ""}
-    <label class="gdrop" data-gdrop="1"><input type="file" accept="image/*" multiple data-gfile="1" hidden><b>+ Logo, karakter ya da ekran görüntüsü ekle</b><span>Sürükleyip bırakın, tıklayıp seçin ya da yapıştırın (⌘V)</span></label>
+    <label class="gdrop" data-gdrop="1"><input type="file" accept="image/*" multiple data-gfile="1" hidden><b>+ Karakter ya da ekran görüntüsü ekle</b><span>Sürükleyip bırakın, tıklayıp seçin ya da yapıştırın (⌘V)</span></label>
     <div class="small muted" style="margin-top:8px">İpucu: Reklam görselleri oyunun gerçek görünümünden yola çıkar. Oyunda olmayan bir oynanışı göstermek Meta'nın yanıltıcı reklam kuralına takılabilir.</div></div>
-  ${navBar("g_game", !!g.title.trim() && on > 0, "Reklama geç")}`; };
+  ${!gOK() ? `<div class="small" style="color:#ffd27a;margin:-4px 0 8px">${!g.title.trim() ? "Oyunun adını yazın" : ""}${!g.title.trim() && !g.logo ? " ve " : ""}${!g.logo ? "oyunun logosunu yükleyin" : ""}; sonra reklama geçebilirsiniz.</div>` : ""}
+  ${navBar("g_game", gOK(), "Reklama geç")}`; };
 
 /* ---------- 2) reklam ---------- */
 VIEWS.g_msg = () => { const g = G(), w = W(); const n = g.count * g.sizes.length;
@@ -86,7 +93,9 @@ VIEWS.g_msg = () => { const g = G(), w = W(); const n = g.count * g.sizes.length
       <div><label>CTA düğmesi</label><input type="text" data-g="cta" value="${esc(g.cta)}" placeholder="${g.lang === "en" ? "Play Now" : "Hemen Oyna"}"></div>
     </div>
     <div class="grid2"><div><label>Kaç farklı konsept?</label><div class="gchips">${[2, 3, 4, 5, 6].map(k => chip("gCount", k, g.count === k, String(k))).join("")}</div></div>
-      <div><label>Mağaza rozetleri</label><div class="gchips">${chip("gBadge", "1", g.badges, "App Store + Google Play")}${chip("gBadge", "0", !g.badges, "Rozet yok")}</div></div></div>
+      <div><label>Logo</label><label class="gcheck"><input type="checkbox" data-gcheck="useLogo" ${g.useLogo ? "checked" : ""}> Logoyu reklamda kullan <span class="muted small">(en üstte, ortada)</span></label></div></div>
+    <label>Oyun hangi mağazalarda? <span class="muted small">(seçilenlerin indirme rozeti reklama eklenir)</span></label>
+    <div class="gchips">${chip("gStore", "ios", g.stores.includes("ios"), "App Store", "“Download on the App Store”")}${chip("gStore", "android", g.stores.includes("android"), "Google Play", "“GET IT ON Google Play”")}</div>
     <label>Ek not <span class="muted small">(isteğe bağlı)</span></label><textarea data-g="note" rows="2" placeholder="ör. Karakterimiz Kral Arthur mutlaka olsun, renkler mor-altın, kalabalık olmasın">${esc(g.note)}</textarea>
   </div>
   ${gBusy === "plan" ? `<div class="card planload">${drawLoader("Yönetmen reklam konseptlerini hazırlıyor…")}</div>` : ""}
@@ -100,16 +109,29 @@ const GAME_RULES = `You are the creative director of a mobile game studio's paid
 Rules:
 - Every ad must look like THIS game: same art style, characters, colors, UI style and gameplay shown in the references. Never invent gameplay, modes, characters or rewards that the references and description don't support (Meta rejects misleading ads and players churn).
 - Each concept has one clear focal point that stops the thumb in a fast feed: a big readable gameplay moment, a character in action, or a tense puzzle state taken from the screenshots — not a collage of everything.
-- On-image text is ONLY: the headline (max 6 words, in the requested language, exact spelling and diacritics) and one CTA button with the exact CTA text. Optionally the game icon/logo small in a corner, and the official-looking "App Store" and "Google Play" download badges if requested. No other words, no fake system UI, no prices, no rankings like "#1", no invented numbers.
+- On-image text is ONLY: the headline (max 6 words, in the requested language, exact spelling and diacritics) and one CTA button with the exact CTA text, plus the official game logo and store badges, which are positioned by fixed layout rules added automatically. No other words, no fake system UI, no prices, no rankings like "#1", no invented numbers.
+- Your "prompt" describes ONLY the scene/composition, art style and the headline/CTA typography style. Do NOT describe where the logo, headline, CTA or badges go and do not mention badges — that layout is appended automatically. Keep the upper part of the scene calm enough for the logo and headline, and the lower part calm for the CTA.
 - Text must be large, bold, high-contrast and fully inside the safe zone given for the size; never let the image model add extra text.
 - Vary the concepts: different hooks, compositions and backgrounds. Use the requested hook angles, spread across the concepts.
 - Respect other companies' IP: no third-party brands or characters.
 - Prompts: English, concrete, describing composition, which reference to follow (by index), camera/angle, lighting, where headline and CTA go, typography style matching the game's look. Titles and descriptions for the user: Turkish.`;
+const G_LAYOUT_LOGO = {
+  "4:5": "Vertical 4:5 feed ad. Layout from top to bottom: the official game logo at the top center (about 12-16% of the image height), the headline directly below it, the scene in the middle, the CTA button in the lower part with the store badge(s) right under it, all centered with comfortable side margins.",
+  "1:1": "Square 1:1 feed ad. Layout from top to bottom: the official game logo at the top center (about 12-15% of the image height), the headline directly below it, the scene in the middle, the CTA button near the bottom with the store badge(s) right under it, centered with comfortable margins.",
+  "9:16": "Vertical 9:16 Story/Reels ad. IMPORTANT safe zones: the top 14% and the bottom 22% of the image contain only background (Instagram/Facebook UI covers them). Layout: the official game logo at the top center starting just below 14% of the image height, the headline directly below the logo, the scene in the middle, the CTA button with the store badge(s) right under it ending above 78% of the image height.",
+};
 const G_LAYOUT = {
   "4:5": "Vertical 4:5 feed ad. Headline in the upper 22% of the image, CTA button in the lower 18%, both centered with comfortable side margins.",
   "1:1": "Square 1:1 feed ad. Headline across the top 20%, CTA button in the bottom 16%, centered, comfortable margins.",
   "9:16": "Vertical 9:16 Story/Reels ad. IMPORTANT safe zones: the top 14% and the bottom 22% of the image contain only background (Instagram/Facebook UI covers them). The headline starts below 14% of the image height; the CTA button and any store badges end above 78% of the image height.",
 };
+function gCompose(s) { const g = G(); const ar = s.ar || "4:5"; const base = s.basePrompt || s.framePrompt || "";
+  if (!s.basePrompt) return base;
+  const st = g.stores || []; const badges = st.length === 2 ? "the official \"Download on the App Store\" badge and the official \"GET IT ON Google Play\" badge side by side" : st[0] === "ios" ? "the official black \"Download on the App Store\" badge" : st[0] === "android" ? "the official black \"GET IT ON Google Play\" badge" : "";
+  return `${g.useLogo ? G_LAYOUT_LOGO[ar] : G_LAYOUT[ar]} ${base} The headline reads exactly "${s.headline}" in large bold type; the CTA button reads exactly "${s.cta}".`
+    + (g.useLogo ? ` Use the official game logo from reference image 0 exactly as it is — same letters, colors, outline and shape, not redrawn or restyled, not cropped — placed at the top center${ar === "9:16" ? " below the top safe zone" : ""}.` : " Do not show the game logo.")
+    + (badges ? ` Directly under the CTA button place ${badges}, small, clean and legible, with the standard black badge design.` : " No store badges.")
+    + " Keep the game's art style, characters and UI exactly as in the reference images. No other text anywhere."; }
 async function planGame() { const g = G(), w = W(); if (gBusy) return; if (!AUTH()) return askKey();
   if (w.shots.length && !confirm("Mevcut konseptler ve görseller silinip yeniden hazırlansın mı?")) return;
   gBusy = "plan"; render();
@@ -122,7 +144,8 @@ Hook angles to use (spread across concepts): ${hooks}
 Language of on-image text: ${g.lang === "en" ? "English" : "Turkish"}
 Headline: ${g.headline.trim() ? `use exactly "${g.headline.trim()}" on every concept` : "write a different punchy headline per concept, max 6 words"}
 CTA button text, exactly: "${gCta()}"
-Store download badges: ${g.badges ? "yes — small App Store and Google Play badges near the CTA" : "no"}
+Game logo on the ad: ${g.useLogo ? "yes, top center (reference 0 is the official logo)" : "no"}
+Store badges: ${g.stores.length ? g.stores.map(x => x === "ios" ? "App Store" : "Google Play").join(" + ") : "none"}
 Extra note from the studio: ${g.note || "-"}
 The same concept will be rendered in these sizes: ${g.sizes.join(", ")} — write the prompt so it works in all of them (the size-specific layout is added later).
 Return ONLY JSON:
@@ -132,7 +155,7 @@ Return ONLY JSON:
     clearBoard?.(); w.shots = [];
     for (const c of cs) { const cid = uid(); const head = g.headline.trim() || String(c.headline || "").trim();
       for (const ar of g.sizes) w.shots.push({ id: uid(), cid, ar, title: c.title || "Konsept", desc: c.desc || "", hook: c.hook || "", headline: head, cta: gCta(), refIdx: (c.refs || []).map(Number).filter(i => i >= 0 && i < refs.length).slice(0, 4),
-        framePrompt: `${G_LAYOUT[ar]} ${c.prompt} The headline reads exactly "${head}" in large bold type; the CTA button reads exactly "${gCta()}".${g.badges ? " Small App Store and Google Play download badges near the CTA." : ""} Keep the game's art style, characters and UI exactly as in the reference images. No other text anywhere.`,
+        basePrompt: String(c.prompt || ""), framePrompt: "",
         frame: null, frameDraft: null, status: "bekliyor" }); }
     w.stage = "board"; save(); wlog(`Oyun reklamı: ${cs.length} konsept × ${g.sizes.length} boyut hazır`); step = "w2";
   } catch (e) { toast(e.message || String(e), 8000); }
@@ -166,9 +189,9 @@ const _buildPayloadBase = buildPayload;
 buildPayload = async function (kind, shots) { const out = await _buildPayloadBase(kind, shots); if (!isGame()) return out;
   const g = G(); const signed = await signAll(gRefs(), 8);
   out.category = "game"; out.format = "mixed"; out.duration = null;
-  out.game = { title: g.title, ios: g.ios, android: g.android, desc: (g.desc || "").slice(0, 800), lang: g.lang, badges: g.badges, refKinds: gRefs().slice(0, 8).map(gKind) };
+  out.game = { title: g.title, ios: g.ios, android: g.android, desc: (g.desc || "").slice(0, 800), lang: g.lang, useLogo: !!g.useLogo, stores: g.stores, logoIndex: g.logo ? 0 : null, refKinds: gRefs().slice(0, 8).map(gKind) };
   out.products = [{ id: "game", name: g.title, desc: (g.desc || "").slice(0, 300), main: true, usedInThisJob: true, images: signed }];
-  out.shots = out.shots.map(o => { const s = shots.find(x => x.id === o.id) || {}; return { ...o, ar: s.ar, headline: s.headline, cta: s.cta, conceptTitle: s.title, refs: (s.refIdx || []).filter(i => i < signed.length) }; });
+  out.shots = out.shots.map(o => { const s = shots.find(x => x.id === o.id) || {}; return { ...o, framePrompt: gCompose(s), ar: s.ar, headline: s.headline, cta: s.cta, conceptTitle: s.title, refs: [...new Set([...(g.useLogo && g.logo ? [0] : []), ...(s.refIdx || [])])].filter(i => i < signed.length) }; });
   return out; };
 
 /* ---------- mağazadan alma ---------- */
@@ -182,6 +205,7 @@ async function gFetch() { const g = G(); if (gBusy) return; if (!AUTH()) return 
       if (!g.shots.length) for (const s of (j.screenshots || []).slice(0, 8)) { try { const r = await grab(s); if (r.blob) { g.shots.push(await putBlob(r.blob)); got++; save(); render(); } } catch { } } }
     if (got) toast(`${got} görsel ve oyun bilgileri alındı`); else toast(err ? "Mağaza okunamadı: " + err : "Yeni görsel bulunamadı", 6000);
   } finally { gBusy = ""; save(); render(); } }
+async function gSetLogo(f) { if (!f?.type?.startsWith("image/")) return toast("Logo bir görsel dosyası olmalı"); G().logo = await putBlob(f); save(); render(); toast("Logo yüklendi"); }
 async function gAddFiles(files) { const g = G(); let n = 0; for (const f of files) { if (!f.type?.startsWith("image/")) continue; g.own.push(await putBlob(await toJpeg(f))); n++; } if (n) { save(); render(); toast(`${n} görsel eklendi`); } }
 
 /* ---------- indirme ---------- */
@@ -201,18 +225,23 @@ Object.assign(ACTS, {
   gLang: el => { G().lang = el.dataset.v; save(); render(); },
   gHook: el => { const g = G(); const v = el.dataset.v; g.hooks = g.hooks.includes(v) ? g.hooks.filter(x => x !== v) : [...g.hooks, v]; save(); render(); },
   gCount: el => { G().count = +el.dataset.v; save(); render(); },
-  gBadge: el => { G().badges = el.dataset.v === "1"; save(); render(); },
+  gStore: el => { const g = G(); const v = el.dataset.v; g.stores = g.stores.includes(v) ? g.stores.filter(x => x !== v) : ["ios", "android"].filter(x => x === v || g.stores.includes(x)); save(); render(); },
+  gLogoDel: () => { G().logo = null; save(); render(); },
   gPlan: () => planGame(),
   gDl: el => { const i = +el.dataset.i; gDownload(W().shots[i], i); },
   gDlAll: async () => { const sh = W().shots.filter(s => s.frame); for (const [k, s] of sh.entries()) { await gDownload(s, k); await new Promise(r => setTimeout(r, 400)); } },
   createProj: async () => { const n = ($("#newName").value || "").trim() || "Yeni reklam"; const p = newProject(n); p.cat = null; p.updated = Date.now(); await DB.put("projects", p.id, p); Cloud.queue(p); projects.unshift(p); P = p; localStorage.setItem("zm-last", p.id); step = "s_cat"; render(); },
 });
-document.addEventListener("input", e => { const k = e.target.dataset?.g; if (!k || !P) return; G()[k] = e.target.value; save();
-  if (k === "title") { const ok = !!G().title.trim() && gRefs().length > 0; const b = document.querySelector('.gobar button.big[data-step]'); if (b) b.disabled = !ok; } });
-document.addEventListener("change", e => { if (e.target.dataset?.gfile) { gAddFiles([...e.target.files]); e.target.value = ""; } });
+document.addEventListener("input", e => { const k = e.target.dataset?.g; if (!k || !P) return; const g = G(); g[k] = e.target.value;
+  if ((k === "ios" || k === "android") && e.target.value.trim() && !g.stores.includes(k)) g.stores = ["ios", "android"].filter(x => x === k || g.stores.includes(x)); save();
+  if (k === "title") { const ok = gOK(); const b = document.querySelector('.gobar button.big[data-step]'); if (b) b.disabled = !ok; } });
+document.addEventListener("change", e => { const d = e.target.dataset || {};
+  if (d.gfile) { gAddFiles([...e.target.files]); e.target.value = ""; }
+  if (d.glogo && e.target.files?.[0]) { gSetLogo(e.target.files[0]); e.target.value = ""; }
+  if (d.gcheck && P) { G()[d.gcheck] = e.target.checked; save(); render(); } });
 document.addEventListener("dragover", e => { if (e.target.closest?.("[data-gdrop]")) { e.preventDefault(); e.target.closest("[data-gdrop]").classList.add("over"); } });
 document.addEventListener("dragleave", e => { e.target.closest?.("[data-gdrop]")?.classList.remove("over"); });
-document.addEventListener("drop", e => { const z = e.target.closest?.("[data-gdrop]"); if (!z) return; e.preventDefault(); z.classList.remove("over"); gAddFiles([...e.dataTransfer.files]); });
+document.addEventListener("drop", e => { const z = e.target.closest?.("[data-gdrop]"); if (!z) return; e.preventDefault(); z.classList.remove("over"); const f = [...e.dataTransfer.files]; if (z.dataset.gdrop === "logo") { if (f[0]) gSetLogo(f[0]); } else gAddFiles(f); });
 document.addEventListener("paste", e => { if (step !== "g_game" || !P) return; const it = [...(e.clipboardData?.items || [])].filter(x => x.type.startsWith("image/")); if (!it.length) return; e.preventDefault(); gAddFiles(it.map(x => x.getAsFile())); });
 const _lbOpenBase = lbOpen;
 lbOpen = async function (i) { await _lbOpenBase(i); if (!isGame()) return; const s = W().shots[i]; const t = document.querySelector("#lightbox .lb-cap .tag"); if (t && s) t.textContent = G_SIZES[s.ar] || s.ar || ""; };
