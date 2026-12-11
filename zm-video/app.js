@@ -523,11 +523,12 @@ const VIEWS = {
   home: () => `<h1>Projelerim</h1><p class="sub">Oluşturduğunuz tüm reklam projeleri burada. Devam etmek için bir projeye tıklayın.</p>
     <div class="card row"><input type="text" id="newName" placeholder="Yeni proje adı, ör. Lumberjack kış reklamı" style="flex:1;min-width:240px"><button data-act="createProj">+ Yeni proje oluştur</button></div>
     ${projects.length ? `<div class="projgrid">${projects.map(p => { const [cls, st] = projStatus(p); const thumbs = (p.products || []).filter(x => x.img).slice(0, 3); const ex = p.exports?.[0];
-      return `<div class="pcard ${p.isDemo ? "demo" : ""}" data-act="openProj" data-id="${p.id}">
+      const cat = p.cat === "game" ? "game" : p.cat === null ? "" : "product";
+      return `<div class="pcard ${p.isDemo ? "demo" : ""} ${cat ? "cat-" + cat : ""}" data-act="openProj" data-id="${p.id}">
         <div class="pthumb">${(() => { const frames = [...(p.wz?.shots || []).map(x => x.frame || x.frameDraft), ...(p.shots || []).map(x => x.startFrame)].filter(Boolean);
             const imgs = frames.length ? frames.slice(0, 3) : thumbs.map(x => x.cutout || x.img);
             return imgs.length ? imgs.map(b => `<img data-blob="${b}">`).join("") : ex ? `<video data-blob="${ex.blob}" muted playsinline preload="auto"></video>` : `<span class="muted">Görsel yok</span>`; })()}</div>
-        <div class="pbody"><div class="row" style="flex-wrap:nowrap">${p.isDemo ? `<span class="tag demo">ÖRNEK PROJE</span>` : ""}<b class="pname">${esc(p.name)}</b><div class="grow"></div><span class="tag ${cls}">${st}</span></div>
+        <div class="pbody"><div class="pcat ${cat}">${cat === "game" ? "🎮 Mobil oyun reklamı" : cat === "product" ? "👟 Ürün reklamı" : "Kategori seçilmedi"}</div><div class="row" style="flex-wrap:nowrap">${p.isDemo ? `<span class="tag demo">ÖRNEK PROJE</span>` : ""}<b class="pname">${esc(p.name)}</b><div class="grow"></div><span class="tag ${cls}">${st}</span></div>
           ${p.cat === "game" ? (() => { const ws = p.wz?.shots || []; const cn = new Set(ws.map(x => x.cid)).size;
             return `<div class="muted small">${esc(p.game?.title || "Oyun adı girilmedi")} · Mobil oyun reklamı · ${(p.game?.sizes || []).join(" / ")}</div>
           <div class="muted small">${cn} konsept · ${ws.length} görsel · ${ws.filter(x => x.frameDraft || x.frame).length} taslak · ${ws.filter(x => x.frameOK || x.frame).length} onaylı</div>`; })()

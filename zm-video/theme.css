@@ -434,3 +434,9 @@ button.danger.ghost{color:#ff8a7a!important;border-color:#ff8a7a55!important}
 .gcheck input{width:18px;height:18px;accent-color:#D1FE17;margin:0}
 @media(max-width:760px){.glogo-row{flex-direction:column;align-items:stretch}.glogo{width:100%}}
 .glogo{overflow:hidden}.glogo img{width:auto !important;height:auto !important;max-width:100% !important;max-height:100px !important;object-fit:contain}
+/* Projelerim: tür etiketi ve çerçeve rengi */
+.pcard.cat-game{border:2px solid #3B82F6 !important;box-shadow:0 0 0 1px #3B82F633}
+.pcard.cat-product{border:2px solid #22C55E !important;box-shadow:0 0 0 1px #22C55E33}
+.pcat{display:inline-block;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;margin-bottom:8px;border:1px solid var(--line);color:#b9b9bf}
+.pcat.game{color:#7FB2FF;background:#3B82F61f;border-color:#3B82F666}
+.pcat.product{color:#5EE38C;background:#22C55E1f;border-color:#22C55E66}
