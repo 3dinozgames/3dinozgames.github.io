@@ -91,7 +91,9 @@ const Cloud = {
   async putBlob(id) {
     const b = await DB.get("blobs", id); if (!b) { this.uploaded.add(id); return; }
     if (b.size > 48e6) throw new Error(`dosya çok büyük (${Math.round(b.size / 1e6)} MB, sınır 50 MB)`);
-    const { error } = await this.sb.storage.from("zm").upload(`${this.uid()}/${id}`, b, { upsert: true, contentType: b.type || "application/octet-stream" });
+    let buf = null; try { buf = await b.arrayBuffer(); } catch { }
+    if (!buf || !buf.byteLength) throw new Error("Görsel tarayıcıda okunamadı (Safari). Lütfen bu görseli yeniden yükleyin.");
+    const { error } = await this.sb.storage.from("zm").upload(`${this.uid()}/${id}`, new Blob([buf], { type: b.type || "application/octet-stream" }), { upsert: true, contentType: b.type || "application/octet-stream" });
     if (error && !/exists|Duplicate/i.test(error.message)) throw error; this.uploaded.add(id); this.saveUploaded();
   },
   async getBlob(id) {

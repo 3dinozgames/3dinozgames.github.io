@@ -56,9 +56,10 @@ VIEWS.s_cat = () => stepHead("Ne hazırlıyoruz?", "Seçtiğiniz kategoriye gör
 </div>`;
 
 /* ---------- 1) oyun ---------- */
+const badTag = id => (G().bad || []).includes(id) ? `<span class="gbad">okunamadı · silip yeniden yükleyin</span>` : "";
 const thumb = (id, i) => { const g = G(); const off = !!g.off?.[id];
   return `<div class="gthumb ${off ? "off" : ""} ${id === g.icon ? "icon" : ""}"><img data-blob="${id}" data-act="gTog" data-id="${id}" title="${off ? "Referanslara ekle" : "Referanslardan çıkar"}">
-    <span class="gk">${id === g.icon ? "İkon" : (g.own || []).includes(id) ? "Sizin" : "Mağaza"}</span>${off ? `<span class="goff">kullanılmıyor</span>` : `<span class="gon">✓</span>`}
+    ${badTag(id)}<span class="gk">${id === g.icon ? "İkon" : (g.own || []).includes(id) ? "Sizin" : "Mağaza"}</span>${off ? `<span class="goff">kullanılmıyor</span>` : `<span class="gon">✓</span>`}
     <button class="gx" data-act="gDel" data-id="${id}" title="Sil" aria-label="Sil">✕</button></div>`; };
 VIEWS.g_game = () => { const g = G(); const all = gAll(); const on = gRefs().length;
   return stepHead("Oyun", "Mağaza linkini yapıştırın; ikon, ekran görüntüleri ve açıklama otomatik gelsin. Oyunun logosunu ayrıca yükleyin (zorunlu); karakter ya da kendi ekran görüntülerinizi de ekleyebilirsiniz.") + `
@@ -75,7 +76,7 @@ VIEWS.g_game = () => { const g = G(); const all = gAll(); const on = gRefs().len
     <div class="glogo-row">${g.logo ? `<div class="glogo"><img data-blob="${g.logo}"></div><div class="small muted">Reklamlarda bu logo kullanılır. Şeffaf arka planlı PNG en iyi sonucu verir.<div class="row" style="gap:6px;margin-top:8px"><label class="btn sm ghost">Değiştir<input type="file" accept="image/png,image/*" data-glogo="1" hidden></label><button class="sm ghost danger" data-act="gLogoDel">Kaldır</button></div></div>`
       : `<label class="gdrop glogo-drop" data-gdrop="logo"><input type="file" accept="image/png,image/*" data-glogo="1" hidden><b>+ Oyun logosunu yükleyin</b><span>Şeffaf arka planlı PNG önerilir · sürükleyip bırakabilirsiniz</span></label>`}</div></div>
   <div class="card"><div class="row" style="gap:8px;align-items:baseline"><b>Önceki reklamlar</b><span class="tag">isteğe bağlı</span><span class="small muted">Daha önce yayınladığınız reklamlar stil referansı olur (renk, yazı stili, düzen). Yazıları ve sahneleri kopyalanmaz. En fazla 3 tanesi kullanılır; hangilerinin kullanılacağını görsele tıklayarak seçin (${gPrevOn().length}/3 seçili).</span></div>
-    ${(g.prev || []).length ? `<div class="gassets">${g.prev.map((id, k) => { const on = gPrevOn().includes(id); return `<div class="gthumb ${on ? "" : "off"}"><img data-blob="${id}" data-act="gPrevTog" data-id="${id}" title="${on ? "Referanslardan çıkar" : "Referans olarak seç"}"><span class="gk">Reklam ${k + 1}</span>${on ? `<span class="gon">✓</span>` : `<span class="goff">seçilmedi</span>`}<button class="gx" data-act="gPrevDel" data-id="${id}" title="Sil" aria-label="Sil">✕</button></div>`; }).join("")}</div>` : ""}
+    ${(g.prev || []).length ? `<div class="gassets">${g.prev.map((id, k) => { const on = gPrevOn().includes(id); return `<div class="gthumb ${on ? "" : "off"}">${badTag(id)}<img data-blob="${id}" data-act="gPrevTog" data-id="${id}" title="${on ? "Referanslardan çıkar" : "Referans olarak seç"}"><span class="gk">Reklam ${k + 1}</span>${on ? `<span class="gon">✓</span>` : `<span class="goff">seçilmedi</span>`}<button class="gx" data-act="gPrevDel" data-id="${id}" title="Sil" aria-label="Sil">✕</button></div>`; }).join("")}</div>` : ""}
     <label class="gdrop" data-gdrop="prev"><input type="file" accept="image/*" multiple data-gprev="1" hidden><b>+ Önceki reklam görsellerini ekle</b><span>Sürükleyip bırakın ya da tıklayıp seçin</span></label></div>
   <div class="card"><div class="row" style="gap:8px;align-items:baseline"><b>Görseller</b><span class="small muted">${all.length ? `${on - (g.logo ? 1 : 0)} / ${all.length} görsel referans olarak kullanılacak · görsele tıklayınca açılır/kapanır` : "Henüz görsel yok"}</span></div>
     ${all.length ? `<div class="gassets">${all.map(thumb).join("")}</div>` : ""}
@@ -96,7 +97,7 @@ VIEWS.g_msg = () => { const g = G(), w = W(); const n = g.count * g.sizes.length
       <label>Güncellemede neler var? <span class="tag ${(g.updDesc || "").trim() ? "ok" : "warn"}">${(g.updDesc || "").trim() ? "yazıldı" : "zorunlu"}</span></label>
       <textarea data-g="updDesc" rows="4" placeholder="ör. Yeni Buz Arenası haritası, kayan zemin; yeni karakter Valkyrie; 4v4 takım modu; kış etkinliği ödülleri">${esc(g.updDesc || "")}</textarea>
       <label>Güncellemenin görselleri <span class="muted small">(yeni karakter, harita, mod ekran görüntüleri · en fazla 3 tanesi kullanılır)</span></label>
-      ${(g.updImgs || []).length ? `<div class="gassets">${g.updImgs.map((id, k) => `<div class="gthumb ${k > 2 ? "off" : ""}"><img data-blob="${id}"><span class="gk">Güncelleme ${k + 1}</span>${k > 2 ? `<span class="goff">kullanılmıyor</span>` : `<span class="gon">✓</span>`}<button class="gx" data-act="gUpdDel" data-id="${id}" title="Sil" aria-label="Sil">✕</button></div>`).join("")}</div>` : ""}
+      ${(g.updImgs || []).length ? `<div class="gassets">${g.updImgs.map((id, k) => `<div class="gthumb ${k > 2 ? "off" : ""}">${badTag(id)}<img data-blob="${id}"><span class="gk">Güncelleme ${k + 1}</span>${k > 2 ? `<span class="goff">kullanılmıyor</span>` : `<span class="gon">✓</span>`}<button class="gx" data-act="gUpdDel" data-id="${id}" title="Sil" aria-label="Sil">✕</button></div>`).join("")}</div>` : ""}
       <label class="gdrop" data-gdrop="upd"><input type="file" accept="image/*" multiple data-gupd="1" hidden><b>+ Güncellemenin görsellerini ekle</b><span>Sürükleyip bırakın ya da tıklayıp seçin</span></label>
     </div>` : ""}
     <label>Boyutlar <span class="muted small">(her konsept seçilen her boyutta üretilir)</span></label>
@@ -208,7 +209,7 @@ VIEWS.w2 = () => { if (!isGame()) return _w2Game(); const w = W(), g = G(); cons
 /* ---------- iş yükü: oyun bilgisi ve her görselin boyutu ---------- */
 const _buildPayloadBase = buildPayload;
 buildPayload = async function (kind, shots) { const out = await _buildPayloadBase(kind, shots); if (!isGame()) return out;
-  const g = G(); const signed = await signAll(gRefs(), 8);
+  const g = G(); const signed = await signAll(gRefs(), 8); if (g.bad?.length) { g.bad = []; }
   out.category = "game"; out.format = "mixed"; out.duration = null;
   out.game = { title: g.title, ios: g.ios, android: g.android, desc: (g.desc || "").slice(0, 800), lang: g.lang, useLogo: !!g.useLogo, stores: g.stores, purpose: gUpd() ? "update" : "general", update: gUpd() ? { name: g.updName || "", notes: (g.updDesc || "").slice(0, 1200) } : null, logoIndex: g.logo ? 0 : null, refKinds: gRefs().slice(0, 8).map(gKind) };
   out.products = [{ id: "game", name: g.title, desc: (g.desc || "").slice(0, 300), main: true, usedInThisJob: true, images: signed }];
@@ -243,15 +244,15 @@ Object.assign(ACTS, {
     P.cat = c; save(); step = c === "game" ? "g_game" : "w1"; render(); },
   gFetch: () => gFetch(),
   gTog: el => { const g = G(); g.off ||= {}; const id = el.dataset.id; if (g.off[id]) delete g.off[id]; else g.off[id] = true; save(); render(); },
-  gDel: el => { const g = G(); const id = el.dataset.id; if (g.icon === id) g.icon = null; g.shots = g.shots.filter(x => x !== id); g.own = g.own.filter(x => x !== id); delete g.off?.[id]; save(); render(); },
+  gDel: el => { const g = G(); const id = el.dataset.id; g.bad = (g.bad || []).filter(x => x !== id); if (g.icon === id) g.icon = null; g.shots = g.shots.filter(x => x !== id); g.own = g.own.filter(x => x !== id); delete g.off?.[id]; save(); render(); },
   gSize: el => { const g = G(); const v = el.dataset.v; g.sizes = g.sizes.includes(v) ? g.sizes.filter(x => x !== v) : [...g.sizes, v].sort((a, b) => Object.keys(G_SIZES).indexOf(a) - Object.keys(G_SIZES).indexOf(b)); save(); render(); },
   gLang: el => { G().lang = el.dataset.v; save(); render(); },
   gHook: el => { const g = G(); const v = el.dataset.v; g.hooks = g.hooks.includes(v) ? g.hooks.filter(x => x !== v) : [...g.hooks, v]; save(); render(); },
   gCount: el => { G().count = +el.dataset.v; save(); render(); },
   gStore: el => { const g = G(); const v = el.dataset.v; g.stores = g.stores.includes(v) ? g.stores.filter(x => x !== v) : ["ios", "android"].filter(x => x === v || g.stores.includes(x)); save(); render(); },
   gPurpose: el => { G().purpose = el.dataset.v; save(); render(); },
-  gUpdDel: el => { const g = G(); g.updImgs = (g.updImgs || []).filter(x => x !== el.dataset.id); save(); render(); },
-  gPrevDel: el => { const g = G(); const id = el.dataset.id; g.prev = (g.prev || []).filter(x => x !== id); if (g.prevOn) g.prevOn = g.prevOn.filter(x => x !== id); save(); render(); },
+  gUpdDel: el => { const g = G(); g.bad = (g.bad || []).filter(x => x !== el.dataset.id); g.updImgs = (g.updImgs || []).filter(x => x !== el.dataset.id); save(); render(); },
+  gPrevDel: el => { const g = G(); const id = el.dataset.id; g.bad = (g.bad || []).filter(x => x !== id); g.prev = (g.prev || []).filter(x => x !== id); if (g.prevOn) g.prevOn = g.prevOn.filter(x => x !== id); save(); render(); },
   gPrevTog: el => { const g = G(); const id = el.dataset.id; const on = gPrevOn(); if (on.includes(id)) g.prevOn = on.filter(x => x !== id); else { if (on.length >= 3) return toast("En fazla 3 reklam seçebilirsiniz; önce birini kaldırın"); g.prevOn = [...on, id]; } save(); render(); },
   gLogoDel: () => { G().logo = null; save(); render(); },
   gPlan: () => planGame(),

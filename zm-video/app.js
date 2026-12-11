@@ -27,7 +27,10 @@ const DB = (() => {
   };
 })();
 const urlCache = new Map();
-async function putBlob(blob) { const id = "b_" + uid(); await DB.put("blobs", id, blob); return id; }
+async function putBlob(blob) { const id = "b_" + uid();
+  /* Safari: dosya seçiciden gelen File nesneleri IndexedDB'de "dosyaya bağlı" saklanır ve sonra boş okunabilir; baytları belleğe kopyalayıp öyle saklıyoruz */
+  if (blob instanceof Blob) { const buf = await blob.arrayBuffer(); if (!buf.byteLength) throw new Error("Dosya boş ya da okunamadı"); blob = new Blob([buf], { type: blob.type || "application/octet-stream" }); }
+  await DB.put("blobs", id, blob); return id; }
 async function getBlob(id) { if (!id) return null; const loc = await DB.get("blobs", id); if (loc) return loc;
   if (/^https?:\/\//.test(id)) { try { const r = await fetch(id); if (!r.ok) return null; const b = await r.blob(); await DB.put("blobs", id, b); return b; } catch { return null; } }
   return await Cloud.getBlob(id); }
