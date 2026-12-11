@@ -25,7 +25,7 @@ update zm_jobs set status='üretiliyor', message='…', updated_at=now() where i
 - **frames_final**: onaylı taslağı aynen koru → `upscale_image` (4k) taslak job_id ile. (Yeni üretim değil.)
 - **videos_draft**: `seedance_2_5`, `mode: "omni_reference"`, `start_image` = shot.frame, `resolution: "480p"`, `draft: true`,
   `duration: 5`, `generate_audio: false`, prompt = shot.motionPrompt (+ note). Job id'yi meta'ya yaz.
-- **videos_final**: `seedance_2_5`, `draft_job_id` = shot.videoDraftJob, `resolution: "1080p"` (aynı hareket korunur).
+- **videos_final**: `seedance_2_5`, `draft_job_id` = shot.videoDraftJob, `resolution: "1080p"`, `prompt` boş olamaz (ör. "Finalize the draft at 1080p with the same motion."). Aynı hareket korunur; taslağın tam süresi faturalanır (4 sn ≈ 64, 5 sn ≈ 80 kredi). Seedance en az 4 sn üretir.
 - Her sonucu kendin kontrol et (kareler, ürün doğruluğu, hareket). Kötüyse kullanıcıya sor; kendiliğinden yeniden üretme.
 
 ## 4. Sonuçları yaz
