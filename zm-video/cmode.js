@@ -4,7 +4,7 @@
    Her şey önce TASLAK üretilir; onaylanan sahneler sonra yüksek çözünürlüğe geçirilir. */
 "use strict";
 const CMODE = true;
-const CRED = { frames_draft: 0.5, frames_final: 3, videos_draft: 15, videos_final: 80 };
+const CRED = { frames_draft: 0.5, frames_final: 2, videos_draft: 15, videos_final: 80 };
 const CM_IMG = [
   ["nano_banana_3", "Nano Banana 3", 0.5, "önerilen"],
   ["nano_banana_pro", "Nano Banana Pro", 2],
