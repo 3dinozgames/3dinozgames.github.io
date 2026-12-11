@@ -142,7 +142,7 @@ function cVideo() { const w = W(); const sh = w.shots; const busy = !!openJob();
   else bar = w.final ? `<a class="btn big" href="#" data-act="cDl">İndir ↓</a>` : `<button class="big" data-act="cEdit" ${wzBusy ? "disabled" : ""}>Montajı yap →<small>tarayıcıda, kredi harcamaz</small></button>`;
   const fin = w.final ? `<div class="card finalwrap"><video data-blob="${w.final}" controls playsinline class="finalvid" style="aspect-ratio:${(P.format || "9:16").replace(":", " / ")}"></video><div><h3 style="margin-top:0">Reklam hazır</h3><p class="muted small">Montaj tarayıcıda yapıldı. Beğenmediğiniz sahneyi aşağıdan notla yeniden isteyebilirsiniz.</p><button class="sm" data-act="cDl">İndir</button> <button class="sm ghost" data-act="cEdit">Montajı yenile</button></div></div>` : "";
   return `${jobCard()}${wzBusy ? progressHTML() : ""}${fin}<div class="sbgrid">${sh.map((s, i) => cShotCard(s, i, "video")).join("")}</div>
-    <div class="card row gobar"><button class="ghost" data-step="w2">← Storyboard</button><div class="grow"></div>${busy ? `<span class="muted">Claude çalışırken düğmeler kilitli.</span>` : bar}</div>`; }
+    <div class="card row gobar"><button class="ghost" data-step="w2">← Storyboard</button><button class="ghost" data-step="s_cost">Maliyet</button><div class="grow"></div>${busy ? `<span class="muted">Claude çalışırken düğmeler kilitli.</span>` : bar}</div>`; }
 
 /* ---------- planlama: yalnızca metin (Claude yönetmen); kare üretimi yok ---------- */
 async function planOnly() { if (wzBusy) return; wzBusy = true; const w = W(); w.running = true; w.phase = "plan"; w.startedAt = Date.now(); save(); render();
@@ -170,6 +170,39 @@ Object.assign(ACTS, {
   cEdit: () => { const w = W(); w.forceEdit = true; w.final = null; runVideos(); },
   cDl: async e => { const w = W(); if (!w.final) return; const u = await blobURL(w.final); const a = document.createElement("a"); a.href = u; a.download = `${(P.name || "reklam").replace(/[^\p{L}\p{N}_-]+/gu, "-")}_${(P.format || "").replace(":", "x")}.mp4`; a.click(); },
 });
+/* ---------- Maliyet: projede harcanan Higgsfield kredileri ---------- */
+let cCost = { pid: null, jobs: null, at: 0, err: "" };
+async function loadCost() { const pid = P.id; cCost = { pid, jobs: cCost.pid === pid ? cCost.jobs : null, at: Date.now(), err: "" };
+  try { const { data, error } = await Cloud.sb.from("zm_jobs").select("id,kind,status,credits,message,created_at,updated_at,payload->shots").eq("project_id", pid).order("created_at", { ascending: true }); if (error) throw error; cCost.jobs = data || []; }
+  catch (e) { cCost.err = e.message || String(e); cCost.jobs = cCost.jobs || []; }
+  if (P?.id === pid && step === "s_cost") render(); }
+const fmtKr = n => (Math.round(n * 100) / 100).toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+const fmtDt = s => new Date(s).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+VIEWS.s_cost = () => {
+  if (cCost.pid !== P.id || Date.now() - cCost.at > 20000) loadCost();
+  const head = stepHead("Maliyet", "Bu projede Higgsfield web hesabınızdan harcanan krediler, kalem kalem. Tamamlanan işlerde gerçek harcama, bekleyenlerde tahmin gösterilir.");
+  const J = cCost.pid === P.id ? cCost.jobs : null;
+  if (!J) return head + `<div class="card">${drawLoader("Harcamalar yükleniyor…")}</div>`;
+  if (!J.length) return head + `<div class="card"><p class="muted" style="margin:0">Bu projede henüz Claude'a gönderilmiş bir üretim işi yok. Harcama, taslak kareler istendiğinde başlar.</p></div>`;
+  const done = J.filter(j => j.status === "tamam"), open = J.filter(j => j.status === "bekliyor" || j.status === "üretiliyor");
+  const num = j => +j.credits || 0, sum = a => a.reduce((t, j) => t + num(j), 0);
+  const order = ["frames_draft", "frames_final", "videos_draft", "videos_final"];
+  const rows = J.map((j, i) => { const n = Array.isArray(j.shots) ? j.shots.length : null; const st = j.status === "tamam" ? "" : j.status === "iptal" ? `<span class="ctag off">iptal</span>` : `<span class="ctag wait">${j.status === "üretiliyor" ? "üretiliyor" : "bekliyor"}</span>`;
+    const kr = j.status === "iptal" ? `<s class="muted">${fmtKr(num(j))}</s>` : j.status === "tamam" ? `<b>${fmtKr(num(j))}</b>` : `<span class="muted">~${fmtKr(num(j))}</span>`;
+    return `<tr class="${j.status === "iptal" ? "dim" : ""}"><td class="muted">${i + 1}</td><td class="muted nowrap">${fmtDt(j.created_at)}</td><td><b>${JOB_LABEL[j.kind] || j.kind}</b>${n ? ` <span class="muted">· ${n} sahne</span>` : ""} ${st}<div class="small muted">${esc(j.message || "")}</div></td><td class="num">${kr}</td></tr>`; }).join("");
+  const byKind = order.map(k => [k, sum(done.filter(j => j.kind === k)), done.filter(j => j.kind === k).length]).filter(x => x[2]);
+  const total = sum(done), pend = sum(open);
+  return head + `<div class="costsum"><div class="card ctot"><div class="small muted">Toplam harcanan</div><div class="big">${fmtKr(total)} <small>kredi</small></div>${pend ? `<div class="small muted">+ ~${fmtKr(pend)} kredi bekleyen işlerde</div>` : ""}</div>
+    ${byKind.map(([k, t, c]) => `<div class="card cpart"><div class="small muted">${JOB_LABEL[k]}</div><div class="mid">${fmtKr(t)} <small>kredi</small></div><div class="small muted">${c} iş</div></div>`).join("")}</div>
+    <div class="card" style="padding:0;overflow:auto"><table class="costtbl"><thead><tr><th>#</th><th>Tarih</th><th>Kalem</th><th class="num">Kredi</th></tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><td></td><td></td><td><b>Toplam</b></td><td class="num"><b>${fmtKr(total)}</b></td></tr></tfoot></table></div>
+    ${cCost.err ? `<div class="card errbox small">Liste yenilenemedi: ${esc(cCost.err)}</div>` : ""}
+    <p class="small muted">Sahne planlama ve tarif yorumlama Higgsfield kredisi harcamaz. İptal edilen işler toplama dahil değildir.</p>
+    <div class="card row gobar"><button class="ghost" data-step="w3">← Video</button><div class="grow"></div><button class="ghost" data-act="cCostRefresh">Yenile</button></div>`; };
+ACTS.cCostRefresh = () => { cCost.at = 0; render(); };
+
 // Mobil: üst barın yüksekliğini adım şeridine bildir
 (() => { const t = document.querySelector(".top"); if (!t || !window.ResizeObserver) return; new ResizeObserver(() => document.documentElement.style.setProperty("--toph", t.offsetHeight + "px")).observe(t); })();
 (() => { const n = document.getElementById("steps"); if (!n) return; new MutationObserver(() => { if (innerWidth > 760) return; const a = n.querySelector("a.on"); if (a) n.scrollLeft = a.offsetLeft - 12; }).observe(n, { childList: true }); })();
+// Claude modunda dolar sayacı anlamsız: harcamalar Maliyet sekmesinde kredi olarak
+document.head.insertAdjacentHTML("beforeend", "<style>#costBadge{display:none !important}</style>");

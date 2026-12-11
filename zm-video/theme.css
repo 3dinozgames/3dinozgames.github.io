@@ -377,3 +377,20 @@ button.danger.ghost{color:#ff8a7a!important;border-color:#ff8a7a55!important}
   pre,code{white-space:pre-wrap;word-break:break-word}
   #toast{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom))}
 }
+/* Maliyet sekmesi */
+.costsum{display:grid;grid-template-columns:1.3fr repeat(4,1fr);gap:12px;margin-bottom:12px}
+.costsum .card{margin:0;padding:16px}
+.costsum .big{font-size:40px;font-weight:800;color:var(--acc,#D1FE17);line-height:1.1;margin:4px 0}
+.costsum .mid{font-size:24px;font-weight:700;line-height:1.2;margin:4px 0}
+.costsum small{font-size:13px;font-weight:500;color:#9a9aa0}
+.costtbl{width:100%;border-collapse:collapse;font-size:14px}
+.costtbl th,.costtbl td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.costtbl th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#9a9aa0;font-weight:600}
+.costtbl .num{text-align:right;white-space:nowrap}
+.costtbl .nowrap{white-space:nowrap}
+.costtbl tfoot td{border-bottom:0;font-size:16px;color:#F7F7F8}
+.costtbl tr.dim td{opacity:.55}
+.ctag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);margin-left:4px}
+.ctag.wait{color:#D1FE17;border-color:#D1FE1766}
+@media(max-width:1100px){.costsum{grid-template-columns:1fr 1fr}.costsum .ctot{grid-column:1/-1}}
+@media(max-width:760px){.costsum{grid-template-columns:1fr 1fr !important}.costtbl{display:table !important}.costtbl th:nth-child(2),.costtbl td:nth-child(2){display:none}.costtbl th,.costtbl td{padding:10px}}

@@ -549,6 +549,7 @@ function stepList() { const q = Q(), w = W(); const qd = qDone(), pd = prodDone(
     { k: "s_ref", t: "Örnek reklam", on: q.ref === true, lock: !qd, done: refList().length > 0 },
     { k: "w2", t: "Storyboard", on: true, lock: !qd || !prodsOK() || !briefOK(), done: !!w.shots.length && w.shots.every(s => s.frame) },
     { k: "w3", t: "Video", on: true, lock: !boardOK, done: !!(w.final || (P.isDemo && P.exports?.length)) },
+    { k: "s_cost", t: "Maliyet", on: typeof CMODE !== "undefined" && CMODE && !P.isDemo, done: false },
   ]; }
 const openSteps = () => stepList().filter(s => s.on);
 function nextStep(cur, dir = 1) { const l = openSteps(); const i = l.findIndex(s => s.k === cur); return l[i + dir]?.k || null; }
