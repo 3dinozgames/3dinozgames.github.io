@@ -394,3 +394,34 @@ button.danger.ghost{color:#ff8a7a!important;border-color:#ff8a7a55!important}
 .ctag.wait{color:#D1FE17;border-color:#D1FE1766}
 @media(max-width:1100px){.costsum{grid-template-columns:1fr 1fr}.costsum .ctot{grid-column:1/-1}}
 @media(max-width:760px){.costsum{grid-template-columns:1fr 1fr !important}.costtbl{display:table !important}.costtbl th:nth-child(2),.costtbl td:nth-child(2){display:none}.costtbl th,.costtbl td{padding:10px}}
+/* Kategori + Mobil oyun */
+.catgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.catcard,.catcard:hover,.catcard.on{background:var(--card,#141414) !important;color:#F7F7F8 !important;text-transform:none !important;letter-spacing:0 !important;font-weight:400 !important}
+.catcard b{font-weight:800;text-transform:uppercase;letter-spacing:.01em}
+.catcard{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;padding:26px;border-radius:18px;background:var(--card,#141414);border:1.5px solid var(--line);color:#F7F7F8;cursor:pointer;min-height:200px;font:inherit;transition:border-color .15s,transform .15s}
+.catcard:hover{border-color:#D1FE1788;transform:translateY(-2px)}
+.catcard.on{border-color:#D1FE17;box-shadow:0 0 0 3px #D1FE1722}
+.catcard b{font-size:22px}.catcard span{color:#b9b9bf;font-size:14px;line-height:1.45}.catcard small{margin-top:auto;color:#D1FE17;font-size:12px;letter-spacing:.03em}
+.catcard .cat-ic{font-size:30px;color:inherit}
+.gassets{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:12px}
+.gthumb{position:relative;border-radius:12px;overflow:hidden;border:2px solid #D1FE17;background:#0b0b0b;aspect-ratio:9/16}
+.gthumb.icon{aspect-ratio:1}
+.gthumb img{width:100%;height:100%;object-fit:cover;cursor:pointer;display:block}
+.gthumb.off{border-color:var(--line)}.gthumb.off img{opacity:.35;filter:grayscale(1)}
+.gthumb .gk{position:absolute;left:6px;bottom:6px;font-size:10px;background:#000c;color:#fff;padding:2px 7px;border-radius:99px}
+.gthumb .gon{position:absolute;left:6px;top:6px;background:#D1FE17;color:#000;font-weight:800;font-size:11px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center}
+.gthumb .goff{position:absolute;left:6px;top:6px;font-size:10px;background:#000c;color:#bbb;padding:2px 7px;border-radius:99px}
+.gthumb .gx{position:absolute;right:5px;top:5px;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;background:#000b;border:1px solid #fff3;color:#fff;font-size:11px;opacity:.85}
+.gdrop{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:12px;padding:22px;border:1.5px dashed #ffffff33;border-radius:14px;cursor:pointer;text-align:center}
+.gdrop b{font-size:16px}.gdrop span{font-size:13px;color:#9a9aa0}.gdrop.over,.gdrop:hover{border-color:#D1FE17;background:#D1FE170d}
+.gchips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+.gchip,.gchip:hover{text-transform:none !important;letter-spacing:0 !important;font-weight:400 !important;box-shadow:none !important;color:#F7F7F8 !important}
+.gchip:not(.on){background:#ffffff08 !important}
+.gchip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;border-radius:12px;background:#ffffff08;border:1.5px solid var(--line);color:#F7F7F8;font:inherit;cursor:pointer;min-height:0;text-align:left}
+.gchip b{font-size:14px}.gchip span{font-size:12px;color:#9a9aa0;font-weight:400}
+.gchip.on{border-color:#D1FE17;background:#D1FE1714 !important}.gchip.on b{color:#D1FE17}
+.gconcept .ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:12px;align-items:start}
+.gconcept .sbcard{margin:0}
+@media(max-width:760px){.catgrid{grid-template-columns:1fr !important}.catcard{min-height:0;padding:20px}.gassets{grid-template-columns:repeat(3,minmax(0,1fr)) !important}main .gconcept .ggrid{grid-template-columns:1fr 1fr !important}.gchip{padding:8px 11px}}
+.gconcept .sbimg{height:auto !important;width:100% !important;max-height:none !important;margin:0}
+.gconcept .sbimg img{width:100%;height:100%;object-fit:cover;display:block}
