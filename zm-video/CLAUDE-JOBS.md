@@ -1,0 +1,37 @@
+# ZM Video — Claude iş işleme
+
+Panel üretim yapmaz. Kullanıcı panelden iş gönderir (`zm_jobs`), Claude sohbette işi
+Higgsfield web hesabından (web kredisi) üretir, sonuçları `zm_results`'a yazar; panel 12 sn'de bir çeker.
+
+Supabase projesi: `qpyojavkynsrjdsfldje`.
+
+## 1. İşi bul
+```sql
+select id, project_name, kind, status, credits, payload, user_id, created_at
+from zm_jobs where status in ('bekliyor','üretiliyor') order by created_at;
+```
+Kullanıcı mesajındaki "iş xxxxxxxx" ilk 8 karakterle eşleşir (`id::text like 'xxxxxxxx%'`).
+
+## 2. Başlat
+Önce `estimate_*_cost` ile gerçek krediyi hesapla, kullanıcıya söyle, onay al. Sonra:
+```sql
+update zm_jobs set status='üretiliyor', message='…', updated_at=now() where id='…';
+```
+
+## 3. Üret (payload: format, direction.prompt, products[].images, people, mood, shots[])
+- Görseller: `products[].images` (imzalı URL, 14 gün) → `media_import_url` → media_id.
+- **frames_draft**: `nano_banana_2_1`, `resolution: "1k"`, `aspect_ratio: format`, image_references = ürün (+kişi, +mood) fotoğrafları.
+  Prompt = shot.framePrompt + direction.prompt'tan ilgili kısım + shot.note (varsa kullanıcı notu). Fiziksel olarak doğru poz, ürün birebir.
+- **frames_final**: onaylı taslağı aynen koru → `upscale_image` (4k) taslak job_id ile. (Yeni üretim değil.)
+- **videos_draft**: `seedance_2_5`, `mode: "omni_reference"`, `start_image` = shot.frame, `resolution: "480p"`, `draft: true`,
+  `duration: 5`, `generate_audio: false`, prompt = shot.motionPrompt (+ note). Job id'yi meta'ya yaz.
+- **videos_final**: `seedance_2_5`, `draft_job_id` = shot.videoDraftJob, `resolution: "1080p"` (aynı hareket korunur).
+- Her sonucu kendin kontrol et (kareler, ürün doğruluğu, hareket). Kötüyse kullanıcıya sor; kendiliğinden yeniden üretme.
+
+## 4. Sonuçları yaz
+```sql
+insert into zm_results (job_id, user_id, project_id, shot_id, field, url, meta)
+values ('<job>', '<user_id>', '<payload project id>', '<shot.id>', 'frameDraft'|'frame'|'videoDraft'|'video', '<cdn url>', '{"job_id":"…","note":"kısa Türkçe not"}');
+update zm_jobs set status='tamam', message='3 taslak kare hazır', credits=<gerçek>, updated_at=now() where id='…';
+```
+Hata olursa: `status='hata', message='…'`. Proje id: `select project_id from zm_jobs where id='…'`.

@@ -538,7 +538,7 @@ const prodDone = () => P.products.some(p => p.img) && !!(W().brief || "").trim()
 const prodsOK = () => P.products.some(p => p.img);
 const briefOK = () => { const w = W(); return !!(w.brief || "").trim() && (!!(w.interp && w.interp.for === w.brief) || w.shots.length > 0 || !!P.isDemo); };
 const isMainProd = (p, i) => P.products.some(x => x.main === true) ? p.main === true : i === 0;
-function stepList() { const q = Q(), w = W(); const qd = qDone(), pd = prodDone(); const boardOK = w.stage === "video" || !!w.final || (P.isDemo && P.exports?.length);
+function stepList() { const q = Q(), w = W(); const qd = qDone(), pd = prodDone(); const boardOK = w.stage === "video" || !!w.final || (w.shots.length > 0 && w.shots.every(s => s.frame)) || (P.isDemo && P.exports?.length);
   return [
     { k: "w1", t: "Sorular", on: true, done: qd },
     { k: "s_prod", t: "Ürünler", on: true, lock: !qd, done: prodsOK() },
@@ -773,15 +773,15 @@ const PLAT_ICONS = {};
 
 /* ---------- storyboard: büyük görüntüleme (lightbox) ---------- */
 let lbIdx = null;
-async function lbOpen(i) { const all = W().shots; if (!all[i]?.frame) return; lbIdx = i;
+async function lbOpen(i) { const all = W().shots; if (!(all[i]?.frame || all[i]?.frameDraft)) return; lbIdx = i;
   let ov = document.getElementById("lightbox"); if (!ov) { ov = document.createElement("div"); ov.id = "lightbox"; document.body.appendChild(ov); }
-  const s = all[i]; const url = await blobURL(s.frame); const idxs = all.map((x, k) => x.frame ? k : -1).filter(k => k >= 0); const pos = idxs.indexOf(i);
+  const s = all[i]; const url = await blobURL(s.frame || s.frameDraft); const idxs = all.map((x, k) => (x.frame || x.frameDraft) ? k : -1).filter(k => k >= 0); const pos = idxs.indexOf(i);
   ov.innerHTML = `<div class="lb-top"><span class="lb-count">${pos + 1} / ${idxs.length}</span><b>${i + 1}. ${esc(s.title)}</b><div class="grow"></div><button class="sm ghost" data-lb="print">Görsel olarak al</button><button class="sm ghost lb-x" data-lb="close" aria-label="Kapat">✕</button></div>
     <div class="lb-main"><button class="lb-nav" data-lb="prev" aria-label="Önceki" ${pos <= 0 ? "disabled" : ""}>‹</button><img src="${url}" alt="${esc(s.title)}"><button class="lb-nav" data-lb="next" aria-label="Sonraki" ${pos >= idxs.length - 1 ? "disabled" : ""}>›</button></div>
     <div class="lb-cap"><span class="tag">${s.dur} sn</span><span>${MOVES[s.move] || ""}</span>${s.claim ? `<span class="tag ok">${esc(s.claim)}</span>` : ""}${s.desc ? `<span class="lb-desc">${esc(s.desc)}</span>` : ""}</div>
-    <div class="lb-strip">${(await Promise.all(idxs.map(async k => `<img data-lb="go" data-k="${k}" class="${k === i ? "on" : ""}" src="${await blobURL(all[k].frame)}">`))).join("")}</div>`;
+    <div class="lb-strip">${(await Promise.all(idxs.map(async k => `<img data-lb="go" data-k="${k}" class="${k === i ? "on" : ""}" src="${await blobURL(all[k].frame || all[k].frameDraft)}">`))).join("")}</div>`;
   ov.classList.add("on"); }
-function lbStep(d) { const all = W().shots; const idxs = all.map((x, k) => x.frame ? k : -1).filter(k => k >= 0); const pos = idxs.indexOf(lbIdx); const n = idxs[pos + d]; if (n != null) lbOpen(n); }
+function lbStep(d) { const all = W().shots; const idxs = all.map((x, k) => (x.frame || x.frameDraft) ? k : -1).filter(k => k >= 0); const pos = idxs.indexOf(lbIdx); const n = idxs[pos + d]; if (n != null) lbOpen(n); }
 function lbClose() { const ov = document.getElementById("lightbox"); if (ov) ov.classList.remove("on"); lbIdx = null; }
 document.addEventListener("click", e => { const ov = document.getElementById("lightbox"); if (!ov || !ov.classList.contains("on")) return; const t = e.target.closest("[data-lb]");
   if (!t) { if (e.target === ov || e.target.classList.contains("lb-main")) lbClose(); return; }
@@ -824,7 +824,7 @@ async function renderSheet(items, pageNo, pages) {
     const meta = [MOVES[s.move] || "", s.claim ? `Rozet: ${s.claim}` : ""].filter(Boolean).join(" · "); if (meta) { for (const l of wrapText(x, meta, cw, 1)) { x.fillText(l, cx, ty); ty += 30; } }
     if (s.desc) for (const l of wrapText(x, s.desc, cw, 3)) { x.fillText(l, cx, ty); ty += 28; } }
   return await new Promise(r => c.toBlob(r, "image/png")); }
-async function printBoard() { const shots = W().shots.map((s, i) => ({ ...s, n: i + 1 })).filter(s => s.frame); if (!shots.length) return;
+async function printBoard() { const shots = W().shots.map((s, i) => ({ ...s, n: i + 1, frame: s.frame || s.frameDraft })).filter(s => s.frame); if (!shots.length) return;
   let ov = document.getElementById("sheetView"); if (!ov) { ov = document.createElement("div"); ov.id = "sheetView"; document.body.appendChild(ov); }
   ov.innerHTML = `<div class="lb-top"><b>Storyboard görseli</b><div class="grow"></div><button class="sm ghost" data-sv="close" aria-label="Kapat">✕</button></div><div class="sv-body"><div class="drawload">${drawLoader("Görsel hazırlanıyor…")}</div></div>`; ov.classList.add("on");
   const pages = []; for (let k = 0; k < shots.length; k += 10) pages.push(shots.slice(k, k + 10));

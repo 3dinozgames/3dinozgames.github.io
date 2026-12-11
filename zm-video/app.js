@@ -28,7 +28,9 @@ const DB = (() => {
 })();
 const urlCache = new Map();
 async function putBlob(blob) { const id = "b_" + uid(); await DB.put("blobs", id, blob); return id; }
-async function getBlob(id) { if (!id) return null; return (await DB.get("blobs", id)) || (await Cloud.getBlob(id)); }
+async function getBlob(id) { if (!id) return null; const loc = await DB.get("blobs", id); if (loc) return loc;
+  if (/^https?:\/\//.test(id)) { try { const r = await fetch(id); if (!r.ok) return null; const b = await r.blob(); await DB.put("blobs", id, b); return b; } catch { return null; } }
+  return await Cloud.getBlob(id); }
 async function blobURL(id) { if (!id) return ""; if (urlCache.has(id)) return urlCache.get(id); const b = await getBlob(id); if (!b) return ""; const u = URL.createObjectURL(b); urlCache.set(id, u); return u; }
 /* <img data-blob="id"> öğelerini doldurur */
 async function hydrate(root = document) { for (const el of root.querySelectorAll("[data-blob]")) { const id = el.dataset.blob; if (!id) continue; const u = await blobURL(id); if (u && el.getAttribute("src") !== u) el.src = u; }

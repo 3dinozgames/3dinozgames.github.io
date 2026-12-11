@@ -335,3 +335,8 @@ button.mainon{background:var(--or);color:#0B0B0B;border-color:var(--or)}
 .card.stale b{color:#ffd27a}
 button.danger.ghost{color:#ff8a7a!important;border-color:#ff8a7a55!important}
 .pg-eta{margin-left:10px;font-weight:700;color:var(--or);font-size:14px}
+/* Claude modu */
+.cjob{border-color:#D1FE1755}.cjob-ic .drawload{height:90px;width:90px;transform:scale(.8)}.cjob-ic .dl-txt{display:none}
+.cjob-msg{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}.cjob-msg code{background:#0B0B0B;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;color:#F7F7F8;user-select:all}
+.sbcard.cok{border-color:#D1FE1766}
+.tag.ok{background:#D1FE17;color:#0B0B0B}
