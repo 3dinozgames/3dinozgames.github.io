@@ -4,7 +4,9 @@
    Her şey önce TASLAK üretilir; onaylanan sahneler sonra yüksek çözünürlüğe geçirilir. */
 "use strict";
 const CMODE = true;
-const CRED = { frames_draft: 1.5, frames_final: 3, videos_draft: 15, videos_final: 80 };
+const CRED = { frames_draft: 0.5, frames_final: 3, videos_draft: 15, videos_final: 80 };
+const CM_MODELS = { image: { nano_banana_3: "Nano Banana 3 (önerilen)", nano_banana_2_1: "Nano Banana 2.1" }, video: { seedance_2_5: "Seedance 2.5 (taslak → 1080p)" } };
+document.addEventListener("change", e => { const k = e.target.dataset?.cmpick; if (!k || !P) return; P["c" + k + "Model"] = e.target.value; save(); });
 const JOB_LABEL = { frames_draft: "Taslak kareler", frames_final: "Yüksek çözünürlüklü kareler", videos_draft: "Taslak videolar (480p)", videos_final: "Son videolar (1080p)" };
 let cJobs = [], cPollBusy = false, cNoteOpen = null;
 
@@ -27,7 +29,7 @@ async function buildPayload(kind, shots) { const w = W();
   const prodIds = new Set(shots.map(s => s.productId)); const prods = P.products.filter(p => p.img);
   const products = []; for (const [i, p] of prods.entries()) products.push({ id: p.id, name: p.name || "", desc: p.desc || "", link: p.link || "", main: isMainProd(p, P.products.indexOf(p)), usedInThisJob: prodIds.has(p.id), images: await signAll(p.imgs?.length ? p.imgs : [p.img], 4) });
   const people = []; if (P.useModels) for (const m of P.models) { const o = outfitFor(m.id); people.push({ id: m.id, name: m.name || "", desc: m.desc || "", image: (await signAll([m.sheet || m.photo], 1))[0] || null, outfit: o ? { text: outfitText(o) || o.desc || "", image: (await signAll([o.img], 1))[0] || null } : null }); }
-  const out = { kind, format: P.format, duration: P.duration, platform: P.platform, placement: P.placement, brand: P.brand || "", name: P.name,
+  const out = { kind, imageModel: P.cimageModel || "nano_banana_3", videoModel: P.cvideoModel || "seedance_2_5", format: P.format, duration: P.duration, platform: P.platform, placement: P.placement, brand: P.brand || "", name: P.name,
     brief: w.brief || "", direction: w.interp ? { label: w.interp.label, text: w.interp.text, prompt: w.interp.rich || w.interp.brief_en || "" } : null,
     products, people, mood: await signAll(w.mood || [], 6), logo: P.logo ? (await signAll([P.logo], 1))[0] : null,
     shots: shots.map(s => ({ id: s.id, n: w.shots.indexOf(s) + 1, title: s.title, desc: s.desc || "", move: s.move, dur: s.dur, claim: s.claim || "",
@@ -106,7 +108,7 @@ function cBoard() { const w = W(); const sh = w.shots; const busy = !!openJob();
   const allOK = sh.length && sh.every(s => s.frameOK || s.frame); const allFinal = sh.length && sh.every(s => s.frame);
   const noted = sh.filter(s => s.cnote).length; const missing = sh.filter(s => !s.frameDraft).length;
   let bar = "";
-  if (missing || noted) bar = cAction("frames_draft", missing === sh.length ? "Taslak kareleri iste" : `Taslakları iste (${missing ? missing + " eksik" : ""}${missing && noted ? ", " : ""}${noted ? noted + " notlu" : ""})`, "1,5 kredi/kare");
+  if (missing || noted) bar = cAction("frames_draft", missing === sh.length ? "Taslak kareleri iste" : `Taslakları iste (${missing ? missing + " eksik" : ""}${missing && noted ? ", " : ""}${noted ? noted + " notlu" : ""})`, "Nano Banana 3, ~0,5 kredi/kare");
   else if (!allOK) bar = `<span class="muted">Her kareyi <b>Onayla</b> ya da <b>Not ile yeniden</b> deyin. Hepsi onaylanınca yüksek çözünürlüğe geçilir.</span>`;
   else if (!allFinal) bar = cAction("frames_final", "Onaylı kareleri yüksek çözünürlükte üret", "3 kredi/kare");
   else bar = `<button class="big" data-step="w3">Videoya geç →<small>taslak videolarla başlayacağız</small></button>`;
