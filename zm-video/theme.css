@@ -340,3 +340,4 @@ button.danger.ghost{color:#ff8a7a!important;border-color:#ff8a7a55!important}
 .cjob-msg{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}.cjob-msg code{background:#0B0B0B;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;color:#F7F7F8;user-select:all}
 .sbcard.cok{border-color:#D1FE1766}
 .tag.ok{background:#D1FE17;color:#0B0B0B}
+.iopt .tag.ok,.iopt b .tag{color:#0B0B0B!important;background:#D1FE17!important;font-family:var(--sans);font-size:12px;font-weight:700}
