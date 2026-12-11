@@ -500,6 +500,7 @@ const PLATFORMS = {
   x: { name: "X (Twitter)", items: [["post", "Gönderi", "16:9", 15]] },
   web: { name: "Web sitesi / TV", items: [["banner", "Yatay video", "16:9", 15]] },
 };
+const homeFilter = () => { try { return localStorage.getItem("zm-filter") || "all"; } catch { return "all"; } };
 const fmtDate = t => t ? new Date(t).toLocaleString("tr", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 function projStatus(p) {
   if (p.wz?.running) return ["warn", "Üretiliyor…"];
@@ -522,7 +523,11 @@ function projStatus(p) {
 const VIEWS = {
   home: () => `<h1>Projelerim</h1><p class="sub">Oluşturduğunuz tüm reklam projeleri burada. Devam etmek için bir projeye tıklayın.</p>
     <div class="card row"><input type="text" id="newName" placeholder="Yeni proje adı, ör. Lumberjack kış reklamı" style="flex:1;min-width:240px"><button data-act="createProj">+ Yeni proje oluştur</button></div>
-    ${projects.length ? `<div class="projgrid">${projects.map(p => { const [cls, st] = projStatus(p); const thumbs = (p.products || []).filter(x => x.img).slice(0, 3); const ex = p.exports?.[0];
+    ${projects.length ? (() => { const catOf = p => p.cat === "game" ? "game" : p.cat === null ? "none" : "product"; const f = homeFilter();
+      const n = { all: projects.length, product: projects.filter(p => catOf(p) === "product").length, game: projects.filter(p => catOf(p) === "game").length };
+      return `<div class="pfilter">${[["all", "Hepsi"], ["product", "👟 Ürün"], ["game", "🎮 Oyun"]].map(([k, t]) => `<button class="pf ${k} ${f === k ? "on" : ""}" data-act="homeFilter" data-f="${k}">${t} <span>${n[k]}</span></button>`).join("")}</div>`; })() : ""}
+    ${projects.length && !projects.some(p => homeFilter() === "all" || (homeFilter() === "game" ? p.cat === "game" : p.cat !== "game" && p.cat !== null)) ? `<div class="card muted">Bu türde proje yok.</div>` : ""}
+    ${projects.length ? `<div class="projgrid">${projects.filter(p => { const f = homeFilter(); return f === "all" || (f === "game" ? p.cat === "game" : p.cat !== "game" && p.cat !== null); }).map(p => { const [cls, st] = projStatus(p); const thumbs = (p.products || []).filter(x => x.img).slice(0, 3); const ex = p.exports?.[0];
       const cat = p.cat === "game" ? "game" : p.cat === null ? "" : "product";
       return `<div class="pcard ${p.isDemo ? "demo" : ""} ${cat ? "cat-" + cat : ""}" data-act="openProj" data-id="${p.id}">
         <div class="pthumb">${(() => { const frames = [...(p.wz?.shots || []).map(x => x.frame || x.frameDraft), ...(p.shots || []).map(x => x.startFrame)].filter(Boolean);
@@ -847,6 +852,7 @@ const ACTS = {
   fmt: el => { P.format = el.dataset.f; const it = P.platform && PLATFORMS[P.platform].items.find(x => x[0] === P.placement); if (it && it[2] !== P.format) P.placement = null; save(); render(); },
   platform: el => { P.platform = P.platform === el.dataset.v ? null : el.dataset.v; P.placement = null; const its = P.platform && PLATFORMS[P.platform].items; if (its?.length === 1) { P.placement = its[0][0]; P.format = its[0][2]; P.duration = its[0][3]; } save(); render(); },
   placement: el => { const it = PLATFORMS[P.platform].items.find(x => x[0] === el.dataset.v); P.placement = it[0]; P.format = it[2]; P.duration = it[3]; save(); render(); },
+  homeFilter: el => { try { localStorage.setItem("zm-filter", el.dataset.f); } catch { } render(); },
   createProj: async () => { const n = ($("#newName").value || "").trim() || "Yeni reklam"; const p = newProject(n); p.updated = Date.now(); await DB.put("projects", p.id, p); Cloud.queue(p); projects.unshift(p); P = p; localStorage.setItem("zm-last", p.id); step = "w1"; render(); },
   openProj: (el, e) => { if (e?.target.closest("button") && e.target.closest("button") !== el) return; P = projects.find(p => p.id === el.dataset.id); localStorage.setItem("zm-last", P.id); step = P.isDemo ? "w3" : "w1"; resumePending(); render(); },
   resetDemo: async el => { if (!confirm("Demo proje ilk haline dönsün mü? Demoda yaptığınız değişiklikler silinir.")) return; const old = projects.find(p => p.id === el.dataset.id);

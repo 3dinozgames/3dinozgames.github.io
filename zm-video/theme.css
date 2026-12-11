@@ -440,3 +440,9 @@ button.danger.ghost{color:#ff8a7a!important;border-color:#ff8a7a55!important}
 .pcat{display:inline-block;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;margin-bottom:8px;border:1px solid var(--line);color:#b9b9bf}
 .pcat.game{color:#7FB2FF;background:#3B82F61f;border-color:#3B82F666}
 .pcat.product{color:#5EE38C;background:#22C55E1f;border-color:#22C55E66}
+.pfilter{display:flex;gap:8px;margin:4px 0 14px;flex-wrap:wrap}
+.pf{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:99px;background:#ffffff08 !important;border:1.5px solid var(--line) !important;color:#F7F7F8 !important;font:inherit;font-size:14px;font-weight:600 !important;text-transform:none !important;letter-spacing:0 !important;min-height:0;box-shadow:none !important;cursor:pointer}
+.pf span{font-size:12px;color:#9a9aa0;background:#ffffff10;border-radius:99px;padding:1px 8px}
+.pf.all.on{border-color:#F7F7F8 !important;background:#ffffff18 !important}
+.pf.product.on{border-color:#22C55E !important;background:#22C55E1f !important;color:#5EE38C !important}
+.pf.game.on{border-color:#3B82F6 !important;background:#3B82F61f !important;color:#7FB2FF !important}
