@@ -38,6 +38,7 @@ Hata olursa: `status='hata', message='…'`. Proje id: `select project_id from z
 
 ## Mobil oyun reklamı işleri (payload.category = "game")
 - `payload.game`: oyun adı, mağaza linkleri, dil, `useLogo`, `stores` (ios/android). Logo zorunludur ve `products[0].images[0]`'dır; `useLogo` açıksa görselin en üstünde ortada birebir kullanılmalı. Rozetler: ios → "Download on the App Store", android → "GET IT ON Google Play", ikisi → yan yana. Görselleri referansları 0'dan itibaren sırayla vererek üret (prompt'taki numaralar bu sıraya göredir). `payload.products[0].images`: oyunun referans görselleri (ikon, kendi dosyaları, mağaza ekran görüntüleri; sırası `game.refKinds`).
+- Her görselin dili `shot.lang` (tr/en); `game.langs` ikisini içeriyorsa aynı konsept her boyutta hem Türkçe hem İngilizce gelir. Başlık/CTA o görselin kendi `shot.headline` / `shot.cta` metnidir; İngilizce görselde Türkçe yazı olmamalı. Sonuç notunda dili belirt.
 - Her görselin kendi boyutu vardır: `shot.ar` (4:5, 1:1, 9:16) → `aspect_ratio` olarak kullan. `shot.refs`: önce bu indeksteki referansları ver, sonra kalanlar (en fazla 8).
 - `framePrompt` başlığı (`shot.headline`) ve CTA'yı (`shot.cta`) tam yazımıyla içerir; yazı yapay zekâ tarafından görsele çizilir. Taslakta yazım hatası varsa sonuç notunda belirt.
 - frames_draft: `payload.imageModel` (varsayılan nano_banana_3), 1k. frames_final: `upscale_image` 4k (2 kredi/görsel). Sonuçlar `zm_results` field `frameDraft` / `frame`.

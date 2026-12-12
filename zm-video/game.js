@@ -16,7 +16,11 @@ function G() {
   P.game ||= { title: "", ios: "", android: "", desc: "", logo: null, icon: null, shots: [], own: [], off: {}, lang: "tr", sizes: ["4:5", "9:16"], hooks: ["challenge", "satisfy"], headline: "", cta: "", count: 4, useLogo: true, note: "" };
   const g = P.game; if (g.useLogo === undefined) g.useLogo = true;
   if (!g.stores) g.stores = [g.ios && "ios", g.android && "android"].filter(Boolean);
+  if (!g.langs) { g.langs = [g.lang || "tr"]; g.hl = { tr: "", en: "" }; g.ctaL = { tr: "", en: "" }; g.hl[g.langs[0]] = g.headline || ""; g.ctaL[g.langs[0]] = g.cta || ""; }
+  g.hl ||= { tr: "", en: "" }; g.ctaL ||= { tr: "", en: "" };
   return g; }
+const G_LANGS = { tr: ["Türkçe", "TR", "Turkish"], en: ["English", "EN", "English"] };
+const gLangs = () => { const l = (G().langs || []).filter(x => G_LANGS[x]); return l.length ? ["tr", "en"].filter(x => l.includes(x)) : ["tr"]; };
 const gAll = () => { const g = G(); return [g.icon, ...(g.own || []), ...(g.shots || [])].filter(Boolean); };
 const gUpd = () => { const g = G(); return g.purpose === "update"; };
 const gRefs = () => { const g = G(); return [g.logo, ...(gUpd() ? (g.updImgs || []) : []), ...gPrevOn(), ...gAll().filter(id => !g.off?.[id])].filter(Boolean); };
@@ -24,7 +28,9 @@ const gPrevOn = () => G().prev || [];
 const G_MAXREF = 20, G_MODEL_REF = 14;
 const gKind = id => { const g = G(); return id === g.logo ? "OYUN LOGOSU (resmi logo, birebir kullanılmalı)" : (g.updImgs || []).includes(id) ? "YENİ GÜNCELLEME görseli — reklamın tanıttığı yeni içerik, sahnede öne çıkar" : (g.prev || []).includes(id) ? "ÖNCEKİ REKLAM — yalnızca stil referansı (renk, tipografi, kompozisyon dili); yazısını ve sahnesini kopyalama" : id === g.icon ? "oyun ikonu" : (g.own || []).includes(id) ? "kendi dosyanız" : "mağaza ekran görüntüsü"; };
 const gOK = () => { const g = G(); return !!g.title.trim() && !!g.logo; };
-const gCta = () => { const g = G(); return (g.cta || "").trim() || (g.lang === "en" ? "Play Now" : "Hemen Oyna"); };
+const gCtaL = l => { const g = G(); return (g.ctaL?.[l] || "").trim() || (l === "en" ? "Play Now" : "Hemen Oyna"); };
+const gCta = () => gCtaL(gLangs()[0]);
+const gHl = l => (G().hl?.[l] || "").trim();
 let gBusy = "";
 
 /* ---------- adım listesi ---------- */
@@ -88,7 +94,7 @@ VIEWS.g_game = () => { const g = G(); const all = gAll(); const on = gRefs().len
   ${navBar("g_game", gOK(), "Reklama geç")}`; };
 
 /* ---------- 2) reklam ---------- */
-VIEWS.g_msg = () => { const g = G(), w = W(); const n = g.count * g.sizes.length;
+VIEWS.g_msg = () => { const g = G(), w = W(); const n = g.count * g.sizes.length * gLangs().length;
   const chip = (act, val, on, label, sub) => `<button class="gchip ${on ? "on" : ""}" data-act="${act}" data-v="${val}"><b>${label}</b>${sub ? `<span>${sub}</span>` : ""}</button>`;
   const upd = gUpd(); const updOK = !upd || !!(g.updDesc || "").trim();
   return stepHead("Reklam", "Boyutları, mesajı ve kaç farklı görsel istediğinizi seçin. Yazıları ve CTA'yı yapay zekâ görselin içine çizer.") + `
@@ -104,13 +110,13 @@ VIEWS.g_msg = () => { const g = G(), w = W(); const n = g.count * g.sizes.length
     </div>` : ""}
     <label>Boyutlar <span class="muted small">(her konsept seçilen her boyutta üretilir)</span></label>
     <div class="gchips">${Object.entries(G_SIZES).map(([k, t]) => chip("gSize", k, g.sizes.includes(k), t, k === "4:5" ? "Feed için en iyisi" : k === "9:16" ? "Story ve Reels" : "Feed ve sağ sütun")).join("")}</div>
-    <label>Görseldeki yazıların dili</label><div class="gchips">${chip("gLang", "tr", g.lang === "tr", "Türkçe")}${chip("gLang", "en", g.lang === "en", "English")}</div>
+    <label>Görseldeki yazıların dili <span class="muted small">(ikisini birden seçerseniz her görsel hem Türkçe hem İngilizce üretilir)</span></label><div class="gchips">${chip("gLang", "tr", gLangs().includes("tr"), "Türkçe", "Türkiye kampanyası")}${chip("gLang", "en", gLangs().includes("en"), "English", "Global kampanya")}</div>
     <label>Mesaj açısı <span class="muted small">(birden fazla seçebilirsiniz; konseptler bunlara dağıtılır)</span></label>
     <div class="gchips">${G_HOOKS.map(([k, t, s]) => chip("gHook", k, g.hooks.includes(k), t, s)).join("")}</div>
-    <div class="grid2" style="margin-top:6px">
-      <div><label>Başlık <span class="muted small">(boş bırakırsanız her konsepte AI yazar)</span></label><input type="text" data-g="headline" value="${esc(g.headline)}" placeholder="${g.lang === "en" ? "ex. Only 1% can solve this!" : "ör. Sadece %1'i bunu çözebiliyor!"}"></div>
-      <div><label>CTA düğmesi</label><input type="text" data-g="cta" value="${esc(g.cta)}" placeholder="${g.lang === "en" ? "Play Now" : "Hemen Oyna"}"></div>
-    </div>
+    ${gLangs().map(l => { const two = gLangs().length > 1; return `<div class="grid2" style="margin-top:6px">
+      <div><label>Başlık${two ? ` · ${G_LANGS[l][0]}` : ""} <span class="muted small">(boş bırakırsanız her konsepte AI yazar)</span></label><input type="text" data-ghl="${l}" value="${esc(g.hl[l] || "")}" placeholder="${l === "en" ? "ex. Only 1% can beat this!" : "ör. Sadece %1'i bunu geçebiliyor!"}"></div>
+      <div><label>CTA düğmesi${two ? ` · ${G_LANGS[l][0]}` : ""}</label><input type="text" data-gcta="${l}" value="${esc(g.ctaL[l] || "")}" placeholder="${l === "en" ? "Play Now" : "Hemen Oyna"}"></div>
+    </div>`; }).join("")}
     <div class="grid2"><div><label>Kaç farklı konsept?</label><div class="gchips">${[2, 3, 4, 5, 6].map(k => chip("gCount", k, g.count === k, String(k))).join("")}</div></div>
       <div><label>Logo</label><label class="gcheck"><input type="checkbox" data-gcheck="useLogo" ${g.useLogo ? "checked" : ""}> Logoyu reklamda kullan <span class="muted small">(en üstte, ortada)</span></label></div></div>
     <label>Oyun hangi mağazalarda? <span class="muted small">(seçilenlerin indirme rozeti reklama eklenir)</span></label>
@@ -119,7 +125,7 @@ VIEWS.g_msg = () => { const g = G(), w = W(); const n = g.count * g.sizes.length
   </div>
   ${gBusy === "plan" ? `<div class="card planload">${drawLoader("Yönetmen reklam konseptlerini hazırlıyor…")}</div>` : ""}
   <div class="card row gobar"><button class="ghost" data-step="g_game">← Oyun</button><div class="grow"></div>
-    <span class="muted small" style="margin-right:8px">${g.count} konsept × ${g.sizes.length} boyut = <b>${n} görsel</b> · taslak ~${fmtKr(n * imgCred())} kredi</span>
+    <span class="muted small" style="margin-right:8px">${g.count} konsept × ${g.sizes.length} boyut${gLangs().length > 1 ? " × 2 dil" : ""} = <b>${n} görsel</b> · taslak ~${fmtKr(n * imgCred())} kredi</span>
     ${w.shots.length ? `<button class="ghost" data-step="w2">Mevcut görsellere git</button>` : ""}
     <button class="big" data-act="gPlan" ${gBusy || !g.sizes.length || !g.hooks.length || !updOK ? "disabled" : ""}>${w.shots.length ? "Konseptleri yeniden hazırla" : "Konseptleri hazırla"} →<small>yönetmen planlar, kredi harcamaz</small></button></div>`; };
 
@@ -165,24 +171,25 @@ async function planGame() { const g = G(), w = W(); if (gBusy) return; if (!AUTH
     const hooks = g.hooks.map(k => G_HOOKS.find(h => h[0] === k)).filter(Boolean).map(h => `${h[0]} (${h[1]}: ${h[2]})`).join("; ");
     content.push({ type: "text", text: `Create ${g.count} distinct Meta static ad concepts for this game.
 Hook angles to use (spread across concepts): ${hooks}
-Language of on-image text: ${g.lang === "en" ? "English" : "Turkish"}
-Headline: ${g.headline.trim() ? `use exactly "${g.headline.trim()}" on every concept` : "write a different punchy headline per concept, max 6 words"}
-CTA button text, exactly: "${gCta()}"
+Languages of on-image text: ${gLangs().map(l => `${l} = ${G_LANGS[l][2]}`).join(", ")}${gLangs().length > 1 ? ". Every concept is rendered once per language with the same scene; write the headline for each language. The English headline must be a natural, native-sounding ad line with the same hook, not a word-for-word translation." : ""}
+Headline per language: ${gLangs().map(l => `${l}: ${gHl(l) ? `use exactly "${gHl(l)}" on every concept` : "write a different punchy headline per concept, max 6 words"}`).join("; ")}
+CTA button text per language, exactly: ${gLangs().map(l => `${l}: "${gCtaL(l)}"`).join("; ")}
 Game logo on the ad: ${g.useLogo ? "yes, top center (reference 0 is the official logo)" : "no"}
 Store badges: ${g.stores.length ? g.stores.map(x => x === "ios" ? "App Store" : "Google Play").join(" + ") : "none"}
 Purpose of the ads: ${gUpd() ? `promote the NEW UPDATE${g.updName ? ` "${g.updName}"` : ""}. Update notes from the studio: ${(g.updDesc || "").slice(0, 1200)}` : "promote the game in general"}
 Extra note from the studio: ${g.note || "-"}
 The same concept will be rendered in these sizes: ${g.sizes.join(", ")} — write the prompt so it works in all of them (the size-specific layout is added later).
 Return ONLY JSON:
-{"concepts":[{"title":"short Turkish name","hook":"hook id","headline":"exact on-image headline","desc":"one Turkish sentence: what the image shows","refs":[indices of the reference images to follow, most important first, max 6],"prompt":"English image prompt without the size/layout part"}]}` });
+{"concepts":[{"title":"short Turkish name","hook":"hook id","headline":{${gLangs().map(l => `"${l}":"exact on-image headline in ${G_LANGS[l][2]}"`).join(",")}},"desc":"one Turkish sentence: what the image shows","refs":[indices of the reference images to follow, most important first, max 6],"prompt":"English image prompt without the size/layout part"}]}` });
     const plan = await claudeJSON(content, { system: GAME_RULES, maxTokens: 7000 });
     const cs = (plan.concepts || []).slice(0, g.count); if (!cs.length) throw new Error("Yönetmen konsept üretemedi, tekrar deneyin.");
     const had = w.shots.length || (w.series || []).length; const nextN = had ? gArchive(w) + 1 : 1; clearBoard?.(); w.shots = []; w.seriesN = nextN; w.seriesAt = Date.now();
-    for (const c of cs) { const cid = uid(); const head = g.headline.trim() || String(c.headline || "").trim();
-      for (const ar of g.sizes) w.shots.push({ id: uid(), cid, ar, title: c.title || "Konsept", desc: c.desc || "", hook: c.hook || "", headline: head, cta: gCta(), refIdx: (c.refs || []).map(Number).filter(i => i >= 0 && i < refs.length).slice(0, 6),
+    for (const c of cs) { const cid = uid(); const hd = c.headline && typeof c.headline === "object" ? c.headline : { [gLangs()[0]]: c.headline };
+      for (const l of gLangs()) { const head = gHl(l) || String(hd[l] || Object.values(hd)[0] || "").trim();
+      for (const ar of g.sizes) w.shots.push({ id: uid(), cid, ar, lang: l, title: c.title || "Konsept", desc: c.desc || "", hook: c.hook || "", headline: head, cta: gCtaL(l), refIdx: (c.refs || []).map(Number).filter(i => i >= 0 && i < refs.length).slice(0, 6),
         basePrompt: String(c.prompt || ""), framePrompt: "",
-        frame: null, frameDraft: null, status: "bekliyor" }); }
-    w.stage = "board"; save(); wlog(`Oyun reklamı: ${cs.length} konsept × ${g.sizes.length} boyut hazır`); step = "w2";
+        frame: null, frameDraft: null, status: "bekliyor" }); } }
+    w.stage = "board"; save(); wlog(`Oyun reklamı: ${cs.length} konsept × ${g.sizes.length} boyut${gLangs().length > 1 ? " × 2 dil" : ""} hazır`); step = "w2";
   } catch (e) { toast(e.message || String(e), 8000); }
   finally { gBusy = ""; render(); } }
 
@@ -203,7 +210,7 @@ const _cShotCardBase = cShotCard;
 cShotCard = function (s, i, phase) {
   if (!isGame()) return _cShotCardBase(s, i, phase);
   const f = P.format; P.format = s.ar || f; let h; try { h = _cShotCardBase(s, i, phase); } finally { P.format = f; }
-  return h.replace(/<span class="tag">[^<]*sn<\/span>/, "").replace(/<b>\d+\. [^<]*<\/b>/, `<b>${esc(G_SIZES[s.ar] || s.ar)}</b>`)
+  return h.replace(/<span class="tag">[^<]*sn<\/span>/, "").replace(/<b>\d+\. [^<]*<\/b>/, `<b>${esc(G_SIZES[s.ar] || s.ar)}</b>${s.lang ? `<span class="glang">${G_LANGS[s.lang]?.[1] || s.lang}</span>` : ""}`)
     .replace('<span class="small" style="color:var(--or)">✓ Son hali</span>', `<span class="small" style="color:var(--or)">✓ Son hali</span><button class="sm ghost" data-act="gDl" data-i="${i}">İndir</button>`); };
 const _w2Game = VIEWS.w2;
 VIEWS.w2 = () => { if (!isGame()) return _w2Game(); const w = W(), g = G(); const sh = w.shots; const busy = !!openJob();
@@ -215,8 +222,9 @@ VIEWS.w2 = () => { if (!isGame()) return _w2Game(); const w = W(), g = G(); cons
   else if (!allOK) bar = `<span class="muted">Her görseli <b>Onayla</b> ya da <b>Not ile yeniden</b> deyin. Onaylananlar yüksek çözünürlüğe çıkarılır.</span>`;
   else if (!allFinal) bar = cAction("frames_final", "Onaylı görselleri yüksek çözünürlüğe çıkar", "2 kredi/görsel");
   else bar = `<button class="big" data-act="gDlAll">Tümünü indir ↓<small>${sh.length} görsel</small></button>`;
-  return stepHead("Görseller", "Önce taslaklar gelir; onayladıklarınız yüksek çözünürlüğe çıkarılır. Her konsept seçtiğiniz her boyutta üretilir. Yeni seri hazırladığınızda eskiler üstte sekme olarak kalır.") + gSeriesTabs(w) + jobCard()
-    + groups.map((gr, k) => { const a = gr.s[0]; return `<div class="card gconcept"><div class="row" style="gap:10px;align-items:baseline;flex-wrap:wrap"><b>${k + 1}. ${esc(a.title)}</b><span class="tag">${esc((G_HOOKS.find(h => h[0] === a.hook) || [, a.hook])[1] || "")}</span><span class="small">“${esc(a.headline)}” · <span class="muted">CTA:</span> ${esc(a.cta)}</span></div>
+  return stepHead("Görseller", "Önce taslaklar gelir; onayladıklarınız yüksek çözünürlüğe çıkarılır. Her konsept seçtiğiniz her boyutta ve dilde üretilir. Yeni seri hazırladığınızda eskiler üstte sekme olarak kalır.") + gSeriesTabs(w) + jobCard()
+    + groups.map((gr, k) => { const a = gr.s[0]; return `<div class="card gconcept"><div class="row" style="gap:10px;align-items:baseline;flex-wrap:wrap"><b>${k + 1}. ${esc(a.title)}</b><span class="tag">${esc((G_HOOKS.find(h => h[0] === a.hook) || [, a.hook])[1] || "")}</span>${(() => { const by = []; for (const s of gr.s) if (!by.find(x => x.lang === s.lang)) by.push(s); const two = by.length > 1;
+        return by.map(s => `<span class="small">${two ? `<span class="glang">${G_LANGS[s.lang]?.[1] || ""}</span> ` : ""}“${esc(s.headline)}” · <span class="muted">CTA:</span> ${esc(s.cta)}</span>`).join(""); })()}</div>
       ${a.desc ? `<div class="small muted" style="margin-top:4px">${esc(a.desc)}</div>` : ""}
       <div class="ggrid">${gr.s.map(s => cShotCard(s, sh.indexOf(s), "frame")).join("")}</div></div>`; }).join("")
     + `<div class="card row gobar"><button class="ghost" data-step="g_msg">← Reklam</button><div class="grow"></div>${busy ? `<span class="muted">Claude çalışırken düğmeler kilitli.</span>` : bar}</div>`; };
@@ -226,9 +234,9 @@ const _buildPayloadBase = buildPayload;
 buildPayload = async function (kind, shots) { const out = await _buildPayloadBase(kind, shots); if (!isGame()) return out;
   const g = G(); const signed = await signAll(gRefs(), G_MAXREF); if (g.bad?.length) { g.bad = []; }
   out.category = "game"; out.format = "mixed"; out.duration = null;
-  out.game = { title: g.title, ios: g.ios, android: g.android, desc: (g.desc || "").slice(0, 800), lang: g.lang, useLogo: !!g.useLogo, stores: g.stores, purpose: gUpd() ? "update" : "general", update: gUpd() ? { name: g.updName || "", notes: (g.updDesc || "").slice(0, 1200) } : null, logoIndex: g.logo ? 0 : null, refKinds: gRefs().slice(0, G_MAXREF).map(gKind) };
+  out.game = { title: g.title, ios: g.ios, android: g.android, desc: (g.desc || "").slice(0, 800), lang: gLangs().length > 1 ? "tr+en" : gLangs()[0], langs: gLangs(), useLogo: !!g.useLogo, stores: g.stores, purpose: gUpd() ? "update" : "general", update: gUpd() ? { name: g.updName || "", notes: (g.updDesc || "").slice(0, 1200) } : null, logoIndex: g.logo ? 0 : null, refKinds: gRefs().slice(0, G_MAXREF).map(gKind) };
   out.products = [{ id: "game", name: g.title, desc: (g.desc || "").slice(0, 300), main: true, usedInThisJob: true, images: signed }];
-  out.shots = out.shots.map(o => { const s = shots.find(x => x.id === o.id) || {}; return { ...o, framePrompt: gCompose(s), ar: s.ar, headline: s.headline, cta: s.cta, conceptTitle: s.title, refs: [...new Set([...(g.useLogo && g.logo ? [0] : []), ...(s.refIdx || [])])].filter(i => i < signed.length) }; });
+  out.shots = out.shots.map(o => { const s = shots.find(x => x.id === o.id) || {}; return { ...o, framePrompt: gCompose(s), ar: s.ar, headline: s.headline, cta: s.cta, lang: s.lang || gLangs()[0], conceptTitle: s.title, refs: [...new Set([...(g.useLogo && g.logo ? [0] : []), ...(s.refIdx || [])])].filter(i => i < signed.length) }; });
   return out; };
 
 /* ---------- mağazadan alma ---------- */
@@ -249,7 +257,7 @@ async function gAddFiles(files) { const g = G(); let n = 0; for (const f of file
 
 /* ---------- indirme ---------- */
 async function gDownload(s, k) { const id = s.frame || s.frameDraft; if (!id) return; const blob = await getBlob(id); const ext = /png/.test(blob?.type || "") ? "png" : "jpg";
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${(G().title || P.name || "reklam").replace(/[^\p{L}\p{N}_-]+/gu, "-")}_${k + 1}_${(s.ar || "").replace(":", "x")}.${ext}`; a.click(); }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${(G().title || P.name || "reklam").replace(/[^\p{L}\p{N}_-]+/gu, "-")}_${k + 1}_${(s.ar || "").replace(":", "x")}${s.lang ? "_" + s.lang.toUpperCase() : ""}.${ext}`; a.click(); }
 
 /* ---------- eylemler ---------- */
 Object.assign(ACTS, {
@@ -261,7 +269,7 @@ Object.assign(ACTS, {
   gTog: el => { const g = G(); g.off ||= {}; const id = el.dataset.id; if (g.off[id]) delete g.off[id]; else g.off[id] = true; save(); render(); },
   gDel: el => { const g = G(); const id = el.dataset.id; g.bad = (g.bad || []).filter(x => x !== id); if (g.icon === id) g.icon = null; g.shots = g.shots.filter(x => x !== id); g.own = g.own.filter(x => x !== id); delete g.off?.[id]; save(); render(); },
   gSize: el => { const g = G(); const v = el.dataset.v; g.sizes = g.sizes.includes(v) ? g.sizes.filter(x => x !== v) : [...g.sizes, v].sort((a, b) => Object.keys(G_SIZES).indexOf(a) - Object.keys(G_SIZES).indexOf(b)); save(); render(); },
-  gLang: el => { G().lang = el.dataset.v; save(); render(); },
+  gLang: el => { const g = G(); const v = el.dataset.v; const on = gLangs(); if (on.includes(v)) { if (on.length < 2) return toast("En az bir dil seçili olmalı"); g.langs = on.filter(x => x !== v); } else g.langs = [...on, v]; g.lang = gLangs()[0]; save(); render(); },
   gHook: el => { const g = G(); const v = el.dataset.v; g.hooks = g.hooks.includes(v) ? g.hooks.filter(x => x !== v) : [...g.hooks, v]; save(); render(); },
   gCount: el => { G().count = +el.dataset.v; save(); render(); },
   gStore: el => { const g = G(); const v = el.dataset.v; g.stores = g.stores.includes(v) ? g.stores.filter(x => x !== v) : ["ios", "android"].filter(x => x === v || g.stores.includes(x)); save(); render(); },
@@ -284,7 +292,8 @@ Object.assign(ACTS, {
   gDlAll: async () => { const sh = W().shots.filter(s => s.frame); for (const [k, s] of sh.entries()) { await gDownload(s, k); await new Promise(r => setTimeout(r, 400)); } },
   createProj: async () => { const n = ($("#newName").value || "").trim() || "Yeni reklam"; const p = newProject(n); p.cat = null; p.updated = Date.now(); await DB.put("projects", p.id, p); Cloud.queue(p); projects.unshift(p); P = p; localStorage.setItem("zm-last", p.id); step = "s_cat"; render(); },
 });
-document.addEventListener("input", e => { const k = e.target.dataset?.g; if (!k || !P) return; const g = G(); g[k] = e.target.value;
+document.addEventListener("input", e => { const d0 = e.target.dataset || {}; if (P && (d0.ghl || d0.gcta)) { const g = G(); if (d0.ghl) g.hl[d0.ghl] = e.target.value; else g.ctaL[d0.gcta] = e.target.value; save(); return; }
+  const k = d0.g; if (!k || !P) return; const g = G(); g[k] = e.target.value;
   if ((k === "ios" || k === "android") && e.target.value.trim() && !g.stores.includes(k)) g.stores = ["ios", "android"].filter(x => x === k || g.stores.includes(x)); save();
   if (k === "updDesc") { const b = document.querySelector('[data-act="gPlan"]'); if (b) b.disabled = !!gBusy || !g.sizes.length || !g.hooks.length || !e.target.value.trim(); }
   if (k === "title") { const ok = gOK(); const b = document.querySelector('.gobar button.big[data-step]'); if (b) b.disabled = !ok; } });

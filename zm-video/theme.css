@@ -455,3 +455,6 @@ button.danger.ghost{color:#ff8a7a!important;border-color:#ff8a7a55!important}
 .gser:hover{border-color:#ffffff40}
 .gser.on{border-color:#3B82F6;background:#3B82F61a;cursor:default}.gser.on b{color:#7FB2FF}
 .gser .gserx{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:24px;height:24px;min-height:0;padding:0;border-radius:50%;background:#0006;border:1px solid #fff3;color:#ddd;font-size:11px}
+/* dil etiketi (TR/EN) */
+.glang{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 6px;border-radius:5px;background:#1f6feb22;color:#4f8df5;border:1px solid #4f8df555;margin-left:6px;vertical-align:middle}
+.gconcept .row>.small{margin-right:10px}
