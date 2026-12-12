@@ -77,7 +77,7 @@ async function cPoll(force) { if (cPollBusy || !P || !Cloud.user || P.isDemo) re
     const before = JSON.stringify(cJobs.map(j => [j.id, j.status, j.message])); cJobs = jobs || []; let ch = before !== JSON.stringify(cJobs.map(j => [j.id, j.status, j.message]));
     const since = w.resAt || "1970-01-01T00:00:00Z";
     const { data: res } = await Cloud.sb.from("zm_results").select("*").eq("project_id", P.id).gt("created_at", since).order("created_at");
-    for (const r of res || []) { const s = w.shots.find(x => x.id === r.shot_id); w.resAt = r.created_at; if (!s) continue; ch = true;
+    for (const r of res || []) { const s = w.shots.find(x => x.id === r.shot_id) || (w.series || []).flatMap(x => x.shots || []).find(x => x.id === r.shot_id); w.resAt = r.created_at; if (!s) continue; ch = true;
       if (r.field === "frameDraft") { s.frameDraft = r.url; s.frameOK = false; s.cnote = ""; s.frame = null; s.videoDraft = null; s.videoOK = false; s.video = null; }
       if (r.field === "frame") s.frame = r.url;
       if (r.field === "videoDraft") { s.videoDraft = r.url; s.videoDraftJob = r.meta?.job_id || null; s.videoOK = false; s.cnoteV = ""; s.video = null; w.final = null; }

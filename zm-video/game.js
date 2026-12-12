@@ -156,7 +156,8 @@ function gCompose(s) { const g = G(); const ar = s.ar || "4:5"; const base = s.b
     + (() => { const p = gPrevOn(); if (!p.length) return ""; const off = (g.logo ? 1 : 0) + (gUpd() ? (g.updImgs || []).length : 0); const ix = p.map((_, k) => k + off); return ` Match the overall visual style of the studio's previous ads (reference image${ix.length > 1 ? "s" : ""} ${ix.join(", ")}): color grading, typography and button treatment — without copying their text or scene.`; })()
     + " Keep the game's art style, characters and UI exactly as in the reference images. No other text anywhere."; }
 async function planGame() { const g = G(), w = W(); if (gBusy) return; if (!AUTH()) return askKey();
-  if (w.shots.length && !confirm("Mevcut konseptler ve görseller silinip yeniden hazırlansın mı?")) return;
+  if (openJob()) return toast("Claude bir iş üzerinde çalışırken yeni seri hazırlanamaz; iş bitince tekrar deneyin.");
+  if (w.shots.length && !confirm(`Yeni bir görsel serisi hazırlanacak. Mevcut seri (Seri ${gSerN(w)}) silinmez; Görseller sayfasında sekme olarak kalır. Devam edilsin mi?`)) return;
   gBusy = "plan"; render();
   try { const refs = gRefs().slice(0, G_MAXREF); const content = [];
     content.push({ type: "text", text: `Game: ${g.title}\nStore description / notes from the studio:\n${(g.desc || "-").slice(0, 1800)}` });
@@ -176,7 +177,7 @@ Return ONLY JSON:
 {"concepts":[{"title":"short Turkish name","hook":"hook id","headline":"exact on-image headline","desc":"one Turkish sentence: what the image shows","refs":[indices of the reference images to follow, most important first, max 6],"prompt":"English image prompt without the size/layout part"}]}` });
     const plan = await claudeJSON(content, { system: GAME_RULES, maxTokens: 7000 });
     const cs = (plan.concepts || []).slice(0, g.count); if (!cs.length) throw new Error("Yönetmen konsept üretemedi, tekrar deneyin.");
-    clearBoard?.(); w.shots = [];
+    const had = w.shots.length || (w.series || []).length; const nextN = had ? gArchive(w) + 1 : 1; clearBoard?.(); w.shots = []; w.seriesN = nextN; w.seriesAt = Date.now();
     for (const c of cs) { const cid = uid(); const head = g.headline.trim() || String(c.headline || "").trim();
       for (const ar of g.sizes) w.shots.push({ id: uid(), cid, ar, title: c.title || "Konsept", desc: c.desc || "", hook: c.hook || "", headline: head, cta: gCta(), refIdx: (c.refs || []).map(Number).filter(i => i >= 0 && i < refs.length).slice(0, 6),
         basePrompt: String(c.prompt || ""), framePrompt: "",
@@ -184,6 +185,18 @@ Return ONLY JSON:
     w.stage = "board"; save(); wlog(`Oyun reklamı: ${cs.length} konsept × ${g.sizes.length} boyut hazır`); step = "w2";
   } catch (e) { toast(e.message || String(e), 8000); }
   finally { gBusy = ""; render(); } }
+
+/* ---------- görsel serileri ---------- */
+const gSerN = w => w.seriesN || 1;
+function gArchive(w) { const maxN = Math.max(gSerN(w), ...(w.series || []).map(x => x.n || 0));
+  if (w.shots.length) { w.series ||= []; w.series.push({ id: uid(), n: gSerN(w), at: w.seriesAt || Date.now(), shots: w.shots }); }
+  return maxN; }
+function gSeriesTabs(w) { const all = [{ n: gSerN(w), at: w.seriesAt, shots: w.shots, cur: true }, ...(w.series || [])].sort((a, b) => b.n - a.n);
+  if (all.length < 2 && !(w.series || []).length) return "";
+  const busy = !!openJob(); const info = x => { const c = new Set(x.shots.map(s => s.cid)).size; const ok = x.shots.filter(s => s.frame).length; return `${c} konsept · ${x.shots.length} görsel${ok ? ` · ${ok} hazır` : ""}`; };
+  return `<div class="gseries">${all.map(x => `<div class="gser ${x.cur ? "on" : ""}" ${x.cur || busy ? "" : `data-act="gSerOpen" data-id="${x.id}"`} title="${x.cur ? "Açık seri" : busy ? "Claude çalışırken seri değiştirilemez" : "Bu seriyi aç"}">
+      <b>Seri ${x.n}${x.cur ? " · açık" : ""}</b><span>${x.at ? new Date(x.at).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · " : ""}${info(x)}</span>
+      ${busy ? "" : `<button class="gserx" data-act="gSerDel" data-id="${x.cur ? "cur" : x.id}" title="Seriyi sil" aria-label="Seriyi sil">✕</button>`}</div>`).join("")}</div>`; }
 
 /* ---------- 3) görseller ---------- */
 const _cShotCardBase = cShotCard;
@@ -202,7 +215,7 @@ VIEWS.w2 = () => { if (!isGame()) return _w2Game(); const w = W(), g = G(); cons
   else if (!allOK) bar = `<span class="muted">Her görseli <b>Onayla</b> ya da <b>Not ile yeniden</b> deyin. Onaylananlar yüksek çözünürlüğe çıkarılır.</span>`;
   else if (!allFinal) bar = cAction("frames_final", "Onaylı görselleri yüksek çözünürlüğe çıkar", "2 kredi/görsel");
   else bar = `<button class="big" data-act="gDlAll">Tümünü indir ↓<small>${sh.length} görsel</small></button>`;
-  return stepHead("Görseller", "Önce taslaklar gelir; onayladıklarınız yüksek çözünürlüğe çıkarılır. Her konsept seçtiğiniz her boyutta üretilir.") + jobCard()
+  return stepHead("Görseller", "Önce taslaklar gelir; onayladıklarınız yüksek çözünürlüğe çıkarılır. Her konsept seçtiğiniz her boyutta üretilir. Yeni seri hazırladığınızda eskiler üstte sekme olarak kalır.") + gSeriesTabs(w) + jobCard()
     + groups.map((gr, k) => { const a = gr.s[0]; return `<div class="card gconcept"><div class="row" style="gap:10px;align-items:baseline;flex-wrap:wrap"><b>${k + 1}. ${esc(a.title)}</b><span class="tag">${esc((G_HOOKS.find(h => h[0] === a.hook) || [, a.hook])[1] || "")}</span><span class="small">“${esc(a.headline)}” · <span class="muted">CTA:</span> ${esc(a.cta)}</span></div>
       ${a.desc ? `<div class="small muted" style="margin-top:4px">${esc(a.desc)}</div>` : ""}
       <div class="ggrid">${gr.s.map(s => cShotCard(s, sh.indexOf(s), "frame")).join("")}</div></div>`; }).join("")
@@ -252,6 +265,15 @@ Object.assign(ACTS, {
   gHook: el => { const g = G(); const v = el.dataset.v; g.hooks = g.hooks.includes(v) ? g.hooks.filter(x => x !== v) : [...g.hooks, v]; save(); render(); },
   gCount: el => { G().count = +el.dataset.v; save(); render(); },
   gStore: el => { const g = G(); const v = el.dataset.v; g.stores = g.stores.includes(v) ? g.stores.filter(x => x !== v) : ["ios", "android"].filter(x => x === v || g.stores.includes(x)); save(); render(); },
+  gSerOpen: el => { const w = W(); if (openJob()) return; const i = (w.series || []).findIndex(x => x.id === el.dataset.id); if (i < 0) return;
+    const sel = w.series.splice(i, 1)[0]; if (w.shots.length) w.series.push({ id: uid(), n: gSerN(w), at: w.seriesAt || Date.now(), shots: w.shots });
+    w.shots = sel.shots; w.seriesN = sel.n; w.seriesAt = sel.at; w.stage = "board"; save(); render(); },
+  gSerDel: el => { const w = W(); if (openJob()) return; const id = el.dataset.id;
+    if (id === "cur") { if (!confirm(`Açık seri (Seri ${gSerN(w)}) ve görselleri silinsin mi? Bu geri alınamaz.`)) return;
+      const rest = (w.series || []).sort((a, b) => b.n - a.n); const nx = rest.shift(); w.series = rest;
+      if (nx) { w.shots = nx.shots; w.seriesN = nx.n; w.seriesAt = nx.at; } else { w.shots = []; w.seriesN = 1; w.seriesAt = null; step = "g_msg"; }
+    } else { const x = (w.series || []).find(s => s.id === id); if (!x || !confirm(`Seri ${x.n} ve görselleri silinsin mi? Bu geri alınamaz.`)) return; w.series = w.series.filter(s => s.id !== id); }
+    save(); render(); toast("Seri silindi"); },
   gPurpose: el => { G().purpose = el.dataset.v; save(); render(); },
   gUpdDel: el => { const g = G(); g.bad = (g.bad || []).filter(x => x !== el.dataset.id); g.updImgs = (g.updImgs || []).filter(x => x !== el.dataset.id); save(); render(); },
   gPrevDel: el => { const g = G(); const id = el.dataset.id; g.bad = (g.bad || []).filter(x => x !== id); g.prev = (g.prev || []).filter(x => x !== id); if (g.prevOn) g.prevOn = g.prevOn.filter(x => x !== id); save(); render(); },
