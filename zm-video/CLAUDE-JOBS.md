@@ -44,4 +44,5 @@ Hata olursa: `status='hata', message='…'`. Proje id: `select project_id from z
 - `game.refKinds` içinde "ÖNCEKİ REKLAM" olanlar stüdyonun eski reklamlarıdır: yalnızca stil referansı, yazı ve sahne kopyalanmaz.
 - Rozetler büyük ve okunur olmalı (her biri görsel genişliğinin ~%30u).
 - `game.purpose = "update"` ise reklam yeni güncellemeyi tanıtır (`game.update.notes`); "YENİ GÜNCELLEME" referansları sahnenin kahramanıdır.
+- Referans sayısı 14'ü geçebilir (en fazla 20 gönderilir). Nano Banana 3 en fazla 14 görsel alır: her görsel için önce logo, `shot.refs`, tüm "YENİ GÜNCELLEME" ve "ÖNCEKİ REKLAM" görselleri, kalan yer ekran görüntülerine. Prompttaki referans numaralarını gönderdiğin sıraya göre yeniden yaz.
 - Video işi yoktur.
