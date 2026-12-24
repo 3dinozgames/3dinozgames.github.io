@@ -987,7 +987,7 @@ const dYolla=(kod,tur,yazi)=>{const g={y:yazi,m:''};g.b=()=>[g.y,()=>dPaylas(kod
 function dYeni(no,rakip,bot,f,c){duel={no,rakip,bot,f,m:c?.id,ro:c?.o||[],rh:c?.rh,tur:c?.ben.length||0,s:[...c?.ben||[]],t:dTabaklar(no)};$('app').classList.add('duelde');dBasla()}
 function dBasla(){const d=duel;d.l=d.t[d.tur];$('ev').hidden=$('duel').hidden=true;dYaz=cPanel=null;if(d.t[d.tur+1])needs(d.t[d.tur+1]).forEach(get);open(d.l,()=>{endless=true})}
 const dYuz=k=>[0,1].map(j=>k<0?'normal':j==k?'mutlu':'uzgun');
-function dKes(e,bad){const d=duel,T=served.a.reduce((x,v)=>x+v,0),ham=Math.max(...lvl.w.map((o,j)=>Math.abs(served.a[j]/T*100-o.k))),q=dSay({e:ham,gec:late,kotu:!late&&(bad>=0||served.a.some(a=>!a))}),i=d.tur;d.s.push(q);if(d.m)cTabak(d.m,i,q);hud();
+function dKes(e,bad){const d=duel,v=late?null:served?.a,T=v?.reduce((x,y)=>x+y,0),ham=v?Math.max(...lvl.w.map((o,j)=>Math.abs(v[j]/T*100-o.k))):30,q=dSay({e:ham,gec:late,kotu:!v||bad>=0||v.some(a=>!a)}),i=d.tur;d.s.push(q);if(d.m)cTabak(d.m,i,q);hud();
   yazSonuc=()=>{const r=d.m?d.ro[i]:d.rakip?.[i];$('rt').textContent=dBaslik(q);
     $('rp').textContent=`${t('Sen')}: ${dPuan(q)}\n${t(d.m?'Arkadaşın':AD[rakip])}: ${r==null?d.ro.length==i&&d.kabul?t('Arkadaşın kesiyor').replace(/^(Arkadaşın|Your friend is) /,'')+'…':'-':dPuan(r)}`;$('next').textContent=t(i==4?'Sonucu gör':i==3?'Son tabak':'Sonraki tabak')};
   yazSonuc();
@@ -1018,13 +1018,13 @@ async function rpc(ad,g={}){const K=save.canli,n=++cSay,c=typeof AbortController
 const cKayit=()=>save.canli?Promise.resolve():cKay??=rpc('kayit',{p_h:save.profil.h}).then(j=>{save.canli={kod:j.kod,gizli:j.gizli};store()}).finally(()=>cKay=null);
 const cHata=e=>({yok:'Böyle bir kod yok',kendin:'Bu senin kodun, arkadaşınınkini yaz',yogun:'Çok hızlı, biraz sonra dene'}[e.message]||'Bağlantı yok, yeniden dene');
 /* Yoklama: düello sırasında 1,5 saniyede, ana ekranda 6 saniyede bir. Tek kişilik oyunda ve sayfa arkadayken durur */
-function cYokla(hemen){clearTimeout(cT);if(!CANLI||document.hidden)return;const sicak=cPanel?cHiz:!!duel?.m,ac=sicak||!$('ev').hidden||!$('duel').hidden,bekle=()=>cT=setTimeout(()=>cYokla(1),sicak?1500:Date.now()-cBos>6e5?25e3:cPanel?4000:6000);
+function cYokla(hemen){clearTimeout(cT);if(!CANLI||document.hidden)return;const sicak=cPanel?cHiz:!!duel?.m,ac=sicak||!$('ev').hidden||!$('duel').hidden,bekle=()=>{clearTimeout(cT);cT=setTimeout(()=>cYokla(1),sicak?1500:Date.now()-cBos>6e5?25e3:cPanel?4000:6000)};
   if(hemen&&ac&&save.canli)rpc('sor',{p_h:save.profil.h}).catch(()=>0).then(bekle);else bekle()}
 function cGel(){if(duel?.m){const m=cMac(duel.m);if(m){duel.ro=m.o;duel.rh=m.rh;duel.kabul=m.kabul;if(mode=='end'&&!$('res').hidden)yazSonuc?.()}}cPanel?cPanel():cKapi()}
 /* Ana ekranda bekleyen davet ya da görülmemiş sonuç varsa gösterir */
 function cKapi(){if(!CANLI||$('ev').hidden||!$('duel').hidden||!$('menu').hidden||!$('ayar').hidden||$('studyo')||!window.esitbol?.ready)return;
   const d=cS.davet.find(d=>!cRed.has(d.id));if(d)return cDavet(d);const m=cS.mac.find(m=>m.sonuc!=null&&!m.gordum&&!cGor.has(m.id));if(m)cBitti(m)}
-function cDavet(d){nota([659.26,880,659.26,880],.8,.13);dPano(()=>({h:'Düello daveti',m:`${t(AD[d.h]||'Arkadaşın')} ${t('seni düelloya çağırıyor')}`,yuz:['mutlu','mutlu'],rh:d.h,b:[['Kabul et',()=>{rpc('kabul',{p_id:d.id}).then(()=>{const m=cMac(d.id);m?cOyna(m):dCik()}).catch(()=>dCik())}],['Şimdi değil',()=>{cRed.add(d.id);rpc('kapat',{p_id:d.id}).catch(()=>0);dCik()}]],c:'Ana ekran',git:()=>{cRed.add(d.id);dCik()},canli:()=>{if(!cS.davet.some(x=>x.id==d.id)&&!cMac(d.id)?.kabul)dCik()}}))}
+function cDavet(d){nota([659.26,880,659.26,880],.8,.13);dPano(()=>({h:'Düello daveti',m:`${t(AD[d.h]||'Arkadaşın')} ${t('seni düelloya çağırıyor')}`,yuz:['mutlu','mutlu'],rh:d.h,b:[['Kabul et',()=>{const bas=dYaz,ayni=()=>!$('duel').hidden&&dYaz==bas;rpc('kabul',{p_id:d.id}).then(()=>{if(!ayni())return;const m=cMac(d.id);m?cOyna(m):dCik()}).catch(()=>{if(ayni())dCik()})}],['Şimdi değil',()=>{cRed.add(d.id);rpc('kapat',{p_id:d.id}).catch(()=>0);dCik()}]],c:'Ana ekran',git:()=>{cRed.add(d.id);dCik()},canli:()=>{if(!cS.davet.some(x=>x.id==d.id)&&!cMac(d.id)?.kabul)dCik()}}))}
 /* Kodum, arkadaşlarım ve yeni arkadaşın kodu tek ekranda */
 const cYeniDavet=()=>{const d=cS.davet.find(d=>!cRed.has(d.id));if(d)cDavet(d)};
 let cAlan='';
@@ -1032,16 +1032,16 @@ function cArk(hata){const y=$('dkod');y.value=cAlan;cAlan='';let g=null;const ku
   y.onkeydown=e=>{if(e.key=='Enter')git()};dPano(()=>({h:'Düello',e1:g?.m||'Senin kodun',kod:save.canli?cYaz(save.canli.kod):'···',ark:cS.ark.slice(0,4),giris:1,e2:hata||'Arkadaşının kodu',hata,b:[g?g.b():['Bağlanıyor',()=>0],['Başla',git]],c:'Geri',git:dAc,canli:()=>{const n=cS.ark.slice(0,4).map(a=>a.kod+a.h+a.acik).join();if(n!=cArk.n){cArk.n=n;dYaz()}cYeniDavet()}}));cArk.n=cS.ark.slice(0,4).map(a=>a.kod+a.h+a.acik).join();
   if(!save.canli)cKayit().then(()=>{kur();if(cPanel&&!$('dkod').hidden)dYaz();cYokla(1)}).catch(e=>{hata=cHata(e);if(cPanel&&!$('dkod').hidden)dYaz()});else cYokla(1)}
 let cIs=0;
-function cCagir(k){if(cIs)return;cIs=1;cKayit().then(()=>rpc('cagir',{p_rakip:k})).then(j=>{const m=cMac(j.id);if(!m)throw Error('ag');m.kabul||m.ben.length?m.ben.length<5?cOyna(m):cSon(m.id):cBekle(m.id)}).catch(e=>{cAlan=String(k);cArk(cHata(e))}).finally(()=>cIs=0)}
+function cCagir(k){if(cIs)return;cIs=1;const bas=dYaz;cKayit().then(()=>rpc('cagir',{p_rakip:k})).then(j=>{const m=cMac(j.id);if(!m)throw Error('ag');if($('duel').hidden||dYaz!=bas&&!m.kabul){if(!m.kabul&&!m.ben.length)rpc('kapat',{p_id:m.id}).catch(()=>0);return}m.kabul||m.ben.length?m.ben.length<5?cOyna(m):cSon(m.id):cBekle(m.id)}).catch(e=>{if($('duel').hidden||dYaz!=bas)return;cAlan=String(k);cArk(cHata(e))}).finally(()=>cIs=0)}
 /* Davet gitti: arkadaş kabul edince ikisi birden başlar */
 function cBekle(id){const m0=cMac(id);let yok=0;dPano(()=>({h:yok?'Arkadaşın şimdi oynamıyor':'Davet gönderildi',m:yok?'':'Arkadaşın gelince düello başlayacak.',yuz:['mutlu','normal'],rh:m0.rh,b:yok?[]:[['Beklemeden başla',()=>cOyna(cMac(id)||m0)]],hiz:!yok,c:yok?'Geri':'Vazgeç',git:()=>{if(!yok)rpc('kapat',{p_id:id}).catch(()=>0);cArk()},
   canli:()=>{const m=cMac(id);if(m?.kabul)return cOyna(m);if((!m||m.kapali)&&!yok){yok=1;dYaz()}}}));cYokla()}
-function cOyna(m){nota(BASLA,.7,.1);if(m.ben.length>4)return cSon(m.id);dYeni(m.no,null,false,null,m);duel.kabul=m.kabul;cYokla()}
+function cOyna(m){nota(BASLA,.7,.1);m={...m,ben:[...m.ben]};for(const q of cKuy)if(q.p_id==m.id&&q.p_i==m.ben.length)m.ben.push(q.p_q);if(m.ben.length>4)return cSon(m.id);dYeni(m.no,null,false,null,m);duel.kabul=m.kabul;cYokla()}
 /* Tabak sonucu sırayla gönderilir; bağlantı koparsa gelene kadar yeniden denenir */
 function cTabak(id,i,q){cKuy.push({p_id:id,p_i:i,p_q:q});cYolla()}
 let cGid=0;async function cYolla(){if(cGid)return;cGid=1;while(cKuy.length)try{await rpc('tabak',cKuy[0]);cKuy.shift()}catch(e){if(/deger|kimlik/.test(e.message))cKuy.shift();else await new Promise(r=>setTimeout(r,2000))}cGid=0}
 /* Beş tabak bitti: arkadaş da bitirince sonuç kendiliğinden gelir */
-function cSon(id){const bak=()=>{const m=cMac(id);if(m?.sonuc!=null){cBitti(m);return 1}};if(bak())return;dPano(()=>{const m=cMac(id),n=m?.o.length||0;return{h:'Bitti!',m:n||m?.kabul?`${t('Arkadaşın kesiyor')}: ${n} / 5`:'Arkadaşın henüz başlamadı. Sonuç burada ve ana ekranda çıkacak.',yuz:['mutlu','normal'],rh:m?.rh||duel?.rh,b:[],c:'Ana ekran',hiz:1,canli:()=>{bak()||dYaz()}}});cYokla(1)}
+function cSon(id){const bak=()=>{const m=cMac(id);if(m?.sonuc!=null){cBitti(m);return 1}};if(bak())return;dPano(()=>{const m=cMac(id),n=m?.o.length||0;if(cEn&&(!m||m.kapali))return{h:'Arkadaşın şimdi oynamıyor',yuz:['mutlu','normal'],rh:m?.rh||duel?.rh,b:[['Yeni düello',()=>cArk()]],c:'Ana ekran',canli:()=>{bak()}};return{h:'Bitti!',m:n||m?.kabul?`${t('Arkadaşın kesiyor')}: ${n} / 5`:'Arkadaşın henüz başlamadı. Sonuç burada ve ana ekranda çıkacak.',yuz:['mutlu','normal'],rh:m?.rh||duel?.rh,b:[],c:'Ana ekran',hiz:1,canli:()=>{bak()||dYaz()}}});cYokla(1)}
 function cBitti(m){cGor.add(m.id);if(!m.gordum)rpc('gordum',{p_id:m.id}).catch(()=>0);const p=[dTop(m.ben),dTop(m.o)],k=m.sonuc,a=cS.ark.find(a=>a.kod==m.rakip);
   if(k<1)nota(SEVIN);else nota(UZUL,.8,.15,late?.3:0)
   dPano(()=>({h:k<0?'Berabere!':k?'Arkadaşın kazandı!':'Sen kazandın!',m:a?`${t('Galibiyet')}: ${a.g} - ${a.m}`:'',yuz:dYuz(k),rh:m.rh,puan:p,b:[['Yeni düello',()=>cCagir(m.rakip)]],canli:()=>{const d=cS.davet.find(d=>d.kod==m.rakip&&!cRed.has(d.id));if(d)cDavet(d)}}))}
