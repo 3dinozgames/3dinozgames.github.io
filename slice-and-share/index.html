@@ -928,7 +928,7 @@ const CANLI=/(^|\.)github\.io$|^localhost$/.test(location.hostname),OYUN_LINK=CA
 let dYaz=null,cPanel=null,cHiz=false;
 /* Profil: seçilen hayvan ve hiç değişmeyen 6 rakamlı kod (5 rakam kimlik + 1 kontrol). Arkadaşlar kimlikle tutulur:
    n sıradaki maç, s o maçtaki sonuçlarım (sonuç bekleniyorsa), p toplam galibiyet, h arkadaşın hayvanı */
-delete save.duel;delete save.duello;delete save.davet;
+delete save.duel;delete save.duello;delete save.davet;{const c=save.canli;if(c&&!(c.kod>=1e5&&c.kod<1e6&&/^[\da-f-]{36}$/i.test(c.gizli)))delete save.canli}
 {const q=save.profil;if(!q||typeof q!='object'||!(q.id>9999&&q.id<100000))save.profil={id:10000+Math.random()*90000|0,h:'tavsan'};if(!WHO.includes(save.profil.h))save.profil.h='tavsan';if(!save.ark||typeof save.ark!='object'||Array.isArray(save.ark))save.ark={};store()}
 const pKod=id=>{let k=0;[...String(id)].forEach((c,i)=>k+=c*[3,7,1,9,3][i]);return(id+String((10-k%10)%10)).replace(/^(...)/,'$1-')};
 /* Bir tabağın sonucu: 100 + yüzde birlik sapma (100-3099), 3100 olmadı, 3101 süre bitti. Olmayan tabak 30 sapma sayılır.
