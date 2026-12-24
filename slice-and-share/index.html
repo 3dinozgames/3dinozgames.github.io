@@ -562,8 +562,60 @@ const grade=(sv,w,clank,tol=1)=>{const err=w.map((o,j)=>Math.round(eff(o,sv.s[j]
   let st=e<=2*tol+.001?3:e<=4.5*tol+.001?2:e<=8*tol?1:0;if(bad>=0||sv.a.some(a=>!a))st=0;if(st>1&&clank)st--;return{err,e,bad,st,kim:err.indexOf(e)}};
 /* ---------- Ses ---------- */
 let ac,mute=false;
-function tone(f,d,type='sine',v=.14,to=f,at=0){if(mute||!ac)return;const t=ac.currentTime+at,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d)}
-function swish(){if(mute||!ac)return;const n=ac.sampleRate*.16|0,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**2;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),a=ac.createGain();f.type='bandpass';f.frequency.value=3200;a.gain.value=.4;s.buffer=b;s.connect(f).connect(a).connect(ac.destination);s.start()}
+/* Sesler: hepsi burada hesaplanır, dosya inmez. Hamur ezilmesi, yumuşak "pıt"lar, tahta tokmaklı marimba.
+   Enerji 350-1500 Hz arasında tutulur; telefon hoparlörü daha kalını zaten duyurmaz */
+const SES=(()=>{const P=Math.PI,rs=Math.random,yeni=(sr,sn)=>new Float32Array(sr*sn|0);
+  /* merkezi kayan bant geçiren süzgeç */
+  const bant=(d,sr,x,fc,q,z)=>{let l=0,b=0;for(let i=0;i<d.length;i++){const u=i/d.length,f=2*Math.sin(P*Math.min(fc(u),sr/7)/sr),h=x[i]-l-b/q;b+=f*h;l+=f*b;d[i]+=b*z(u,i/sr)}return d};
+  const gur=n=>Float32Array.from({length:n},()=>rs()*2-1);
+  /* perdesi f0'dan f1'e kayan, yumuşak başlayıp sönen damla */
+  const damla=(d,sr,at,f0,f1,sn,v,son=sn*7)=>{let a=0;for(let i=at*sr|0,j=0;i<d.length&&j<son*sr;i++,j++){const t=j/sr;a+=2*P*(f1+(f0-f1)*Math.exp(-t/(sn*.7)))/sr;d[i]+=v*Math.sin(a)*Math.min(1,t/.004)*Math.exp(-t/sn)}return d};
+  /* ezilme: rastgele tutunup bırakan hamur dokusu */
+  const doku=(n,sr,hiz,sn)=>{const g=new Float32Array(n);let v=0,y=0;for(let i=0;i<n;i++){if(rs()<hiz/sr)v=Math.min(1.3,v+.35+rs()*.65);v*=1-1/(sn*sr);y+=(v-y)*.012;g[i]=y}return g};
+  /* tizleri yumuşatır */
+  const yum=(d,sr,f)=>{const c=1-Math.exp(-2*P*f/sr);let a=0,b=0;for(let i=0;i<d.length;i++){a+=(d[i]-a)*c;b+=(a-b)*c;d[i]=b}return d};
+  const son=(d,p)=>{let m=0;for(const x of d)m=Math.max(m,Math.abs(x));const k=p/(m||1),n=d.length,e=Math.min(400,n>>3);for(let i=0;i<n;i++)d[i]*=k*(i>n-e?(n-i)/e:1);return d};
+  const mar=(sr,f,sn)=>{const d=yeni(sr,sn);for(const[k,v,s]of[[1,1,.34],[2,.1,.16],[3.95,.2,.075],[9.6,.045,.022]])for(let i=0;i<d.length;i++){const t=i/sr;d[i]+=v*Math.sin(2*P*f*k*t)*Math.min(1,t/.003)*Math.exp(-t/s)}return bant(d,sr,gur(d.length),()=>900,1.4,(u,t)=>.35*Math.exp(-t/.007))};
+  return{
+    /* bıçak hamura gömülür, hamur ezilir, tabağa pıt diye oturur */
+    kes:sr=>{const d=yeni(sr,.42),n=d.length,g=doku(n,sr,95,.016),z=u=>Math.min(1,u/.16)*Math.max(0,1-u/.8)**.75,f=430+rs()*90;
+      bant(d,sr,gur(n),u=>f+430*Math.sin(P*Math.min(1,u*1.15)),2.4,(u)=>z(u));for(let i=0;i<n;i++)d[i]*=.12+1.1*g[i];yum(d,sr,1000);
+      for(let i=0;i<16;i++){const q=380+rs()*380;damla(d,sr,.03+rs()*.24,q,q*(.72+rs()*.2),.013+rs()*.014,.05+rs()*.09)}
+      damla(d,sr,.02,300,215,.09,.13);damla(d,sr,.285,390,205,.032,.34);return damla(d,sr,.315,420,640,.016,.09)},
+    /* çilek ezilmesi: sulu */
+    ez:sr=>{const d=yeni(sr,.34),n=d.length,g=doku(n,sr,160,.009);bant(d,sr,gur(n),u=>1350-750*u,1.8,u=>Math.min(1,u/.05)*(1-u)**2);for(let i=0;i<n;i++)d[i]*=.2+1.7*g[i];yum(d,sr,1900);
+      for(let i=0;i<12;i++){const f=480+rs()*620;damla(d,sr,rs()*rs()*.24,f,f*1.45,.013+rs()*.01,.12+rs()*.12)}return d},
+    /* çekirdek: boğuk tahta tok-tok */
+    tok:sr=>{const d=yeni(sr,.3);for(const[a,v]of[[0,1],[.085,.45]]){damla(d,sr,a,640,600,.03,v*.8);damla(d,sr,a,1510,1480,.012,v*.3);damla(d,sr,a,300,250,.04,v*.4)}return d},
+    /* arı: keçe gibi, yumuşak vızıltı */
+    vizz:sr=>{const d=yeni(sr,.42);let a=0,y=0;for(let i=0;i<d.length;i++){const t=i/sr,z=Math.sin(P*Math.min(1,t/.2))+.8*Math.sin(P*Math.max(0,Math.min(1,(t-.2)/.21)));a+=(290+26*Math.sin(2*P*17*t)+(t>.2?-30:20))/sr;y+=((a%1)*2-1-y)*.13;d[i]=y*Math.max(0,z)}return d},
+    /* lokma tabağa düşer */
+    plop:sr=>{const d=yeni(sr,.24);damla(d,sr,0,470,290,.038,1);damla(d,sr,.012,300,560,.016,.22);return bant(d,sr,gur(d.length),()=>620,1.2,(u,t)=>.5*Math.exp(-t/.014))},
+    /* düğme: parmakla hamura basmak */
+    dugme:sr=>{const d=yeni(sr,.12);damla(d,sr,0,430,300,.02,1);return bant(d,sr,gur(d.length),()=>560,1,(u,t)=>.35*Math.exp(-t/.01))},
+    /* son saniyeler: tahta tik */
+    tik:sr=>{const d=yeni(sr,.12);damla(d,sr,0,900,860,.02,1);return damla(d,sr,0,2150,2100,.007,.2)},
+    /* süre bitti: sönen hamur */
+    puf:sr=>{const d=yeni(sr,.55),n=d.length,g=doku(n,sr,60,.02);bant(d,sr,gur(n),u=>950-620*u,1.6,u=>Math.min(1,u/.06)*(1-u)**1.6);for(let i=0;i<n;i++)d[i]*=.5+g[i];yum(d,sr,1100);return damla(d,sr,.01,520,190,.16,.35)},
+    /* tavşan ayağını vurur */
+    pat:sr=>{const d=yeni(sr,.42);for(const a of[0,.11,.22])damla(d,sr,a,560,400,.026,a==.22?1:.75);return d},
+    /* tabak döner */
+    don:sr=>{const d=yeni(sr,.4);return yum(bant(d,sr,gur(d.length),u=>380+420*Math.sin(P*u),1.5,u=>Math.sin(P*u)**2),sr,1000)},
+    mar:sr=>mar(sr,523.25,1.1),
+    guc:{kes:.62,ez:.5,tok:.5,vizz:.3,plop:.5,dugme:.32,tik:.34,puf:.45,pat:.5,don:.2,mar:.42},son,cesit:{kes:4,ez:2,plop:2}}})();
+/* Tamponlar açılışta boş anlarda birer birer hazırlanır; ses ortamı ilk dokunuşta açılır */
+const SR=24000,sesD={};let sesCik=null,sesOda=null;
+const sesYap=(ad,j)=>sesD[ad+j]??=SES.son(SES[ad](SR),SES.guc[ad]);
+{const q=Object.keys(SES.guc).flatMap(k=>Array.from({length:SES.cesit[k]||1},(_,j)=>[k,j])),ad=()=>{const x=q.shift();if(x){sesYap(...x);setTimeout(ad,70)}};setTimeout(ad,900)}
+function acSes(){try{if(!ac){ac=new AudioContext();const f=ac.createBiquadFilter(),k=ac.createDynamicsCompressor(),o=ac.createConvolver(),w=ac.createGain(),h=ac.sampleRate,n=h*.45|0,b=ac.createBuffer(1,n,h),d=b.getChannelData(0);let y=0;for(let i=0;i<n;i++){y+=((Math.random()*2-1)*Math.exp(-i/h/.085)-y)*.25;d[i]=y}
+  f.type='lowpass';f.frequency.value=5200;k.threshold.value=-14;k.ratio.value=4;o.buffer=b;w.gain.value=.3;o.connect(w).connect(f).connect(k).connect(ac.destination);sesCik=f;sesOda=o}if(ac.state!='running')ac.resume()}catch(_){}}
+/* v: yükseklik, r: perde çarpanı, at: gecikme (sn), oda: yankı payı */
+function ses(ad,v=1,r=1,at=0){if(mute||!ac||!sesCik)return;const j=Math.random()*(SES.cesit[ad]||1)|0,h=sesYap(ad,j);let b=h.b;if(!b){b=h.b=ac.createBuffer(1,h.length,SR);b.getChannelData(0).set(h)}
+  const s=ac.createBufferSource(),a=ac.createGain();s.buffer=b;s.playbackRate.value=r*(ad=='mar'?1:.96+Math.random()*.08);a.gain.value=v;s.connect(a);a.connect(sesCik);a.connect(sesOda);s.start(ac.currentTime+at)}
+/* marimba notaları: frekanslar sırayla, ara saniye */
+const nota=(l,v=1,ara=.09,at=0)=>l.forEach((f,i)=>ses('mar',v,f/523.25,at+i*ara)),SEVIN=[523.25,659.26,783.99,1046.5],UZUL=[392,329.63,261.63],BASLA=[523.25,783.99];
+for(const o of['pointerdown','pointerup','click'])addEventListener(o,acSes,true);
+document.addEventListener('click',e=>{if(e.target.closest?.('button,select,input'))ses('dugme')});
 
 /* ---------- Kayıt ---------- */
 let save={v:2,stars:[],i:0,tries:0,best:0,mute:false};
@@ -617,23 +669,20 @@ function cut(A,B){
   if(mode!='cut'||Math.hypot(A.x-B.x,A.y-B.y)<.25)return;
   const res=pieces.map(q=>split(q.p,A,B)),ch=res.flatMap(r=>r.ch);
   if(!ch.length){say('Baştan başa kes');return}
-  if(stone&&ch.some(c=>segDist(stone,c)<stone.r)){clank++;shake=1;say('Tınk! Çekirdek');tone(1500,.25,'square',.07,900);tone(2300,.3,'sine',.08);return}
-  if(lvl.k=='ari'){const q=ariYer(),b=toLocal(q.x,q.y);if(ch.some(c=>segDist(b,c)<.17)){say('Arı ürktü! -3 sn');if(lvl.sure)left0=Math.max(.6,left0-3);kt+=1.3;tone(230,.35,'sawtooth',.06,170);shake=.4;return}}
-  for(const b of berries)if(!b.dead&&ch.some(c=>segDist(b,c)<.1)){b.dead=1;say('Çilek ezildi!');const s=toScr(b.x,b.y);burst(s.x,s.y,'#e8263f',14)}
+  if(stone&&ch.some(c=>segDist(stone,c)<stone.r)){clank++;shake=1;say('Tınk! Çekirdek');ses('tok');return}
+  if(lvl.k=='ari'){const q=ariYer(),b=toLocal(q.x,q.y);if(ch.some(c=>segDist(b,c)<.17)){say('Arı ürktü! -3 sn');if(lvl.sure)left0=Math.max(.6,left0-3);kt+=1.3;ses('vizz');shake=.4;return}}
+  for(const b of berries)if(!b.dead&&ch.some(c=>segDist(b,c)<.1)){b.dead=1;say('Çilek ezildi!');ses('ez',1,1,.1);const s=toScr(b.x,b.y);burst(s.x,s.y,'#e8263f',14)}
   /* o: kesikten önceki kayma, w: bu kesikte bölündü mü */
   const eski=pieces;for(const q of eski)q.c??=cen(q.p);
-  pieces=res.flatMap((r,i)=>r.out.map(p=>({p,w:r.ch.length,o:eski.length>1?{x:eski[i].c.x*ARA,y:eski[i].c.y*ARA}:{x:0,y:0}}))).filter(q=>Math.abs(area(q.p))>1e-5);left--;hud();ezSes();
+  pieces=res.flatMap((r,i)=>r.out.map(p=>({p,w:r.ch.length,o:eski.length>1?{x:eski[i].c.x*ARA,y:eski[i].c.y*ARA}:{x:0,y:0}}))).filter(q=>Math.abs(area(q.p))>1e-5);left--;hud();ses('kes');
   kes=calm?null:{t:time,eski,ch,yon:Math.atan2(B.y-A.y,B.x-A.x),at:0};
   const F=FOOD[lvl.f];
   if(!kes)kirinti(ch);
-  if(left&&lvl.k=='doner'){hedef=rot+1.75;tone(300,.35,'sine',.1,520)}
+  if(left&&lvl.k=='doner'){hedef=rot+1.75;ses('don',1,1,.18)}
   if(!left){mode='wait';tS=time+(calm?.45:.95)}
 }
 /* Kesikten kopan birkaç yumuşak hamur kırıntısı */
 function kirinti(ch){const F=FOOD[lvl.f];for(const[a,b]of ch)for(let i=0;i<6;i++){const t=.08+Math.random()*.84,p=toScr(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t);parts.push({x:p.x,y:p.y,vx:rnd(-46,46),vy:rnd(-95,-25),r:rnd(2.2,4.6),c:i%2?F.top:F.side[1],t:0,g:330})}}
-/* Hamura gömülen bıçak: boğuk, yumuşak bir ses */
-function ezSes(){if(mute||!ac)return;const n=ac.sampleRate*.34|0,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);let v=0;for(let i=0;i<n;i++){v=v*.93+(Math.random()*2-1)*.07;d[i]=v*Math.sin(Math.PI*i/n)**1.5*5}
-  const s=ac.createBufferSource(),f=ac.createBiquadFilter(),a=ac.createGain();f.type='lowpass';f.frequency.value=720;a.gain.value=.34;s.buffer=b;s.connect(f).connect(a).connect(ac.destination);s.start();tone(150,.26,'sine',.13,82);tone(230,.16,'sine',.09,130,.24)}
 const say=s=>msg={t:t(s),at:time};
 function burst(x,y,c,n){for(let i=0;i<n;i++)parts.push({x,y,vx:rnd(-160,160),vy:rnd(-260,-40),r:rnd(2,6),c,t:0})}
 
@@ -644,7 +693,7 @@ function serve(){
 }
 function finish(){
   mode='end';let{e,bad,st,kim}=grade(served,lvl.w,clank,lvl.tol);const kus=lvl.w.some((w,j)=>w.t=='sabirsiz'&&bored);if(kus&&st>2)st=2;result(st,e,bad,kim,kus)}
-function timeUp(){mode='end';late=true;drag=null;tone(420,.3,'square',.06,160);result(0,0,-1,0,false)}
+function timeUp(){mode='end';late=true;drag=null;ses('puf');result(0,0,-1,0,false)}
 function result(st,e,bad,kim,kus){
   if(duel)return dKes(e,bad);$('stars').hidden=false;
   save.tries++;
@@ -659,8 +708,8 @@ function result(st,e,bad,kim,kus){
       (w.t=='titiz'&&ham>2.0001?(tr?`Titiz baykuşa ${fx} puan saptın.`:`You missed the picky owl's share by ${fx} points.`):tr?`En büyük sapma ${fx} puan.`:`Biggest miss: ${fx} points.`)+(cl?tr?' Çekirdeğe çarptın.':' You hit the stone.':'')+(kus?tr?' Tavşan beklemekten sıkıldı.':' The rabbit got tired of waiting.':'')};yazSonuc();
   $('next').className=st?'go':'';$('again').className=st?'':'go';$('again').hidden=endless&&!!st;
   $('res').style.top=cy+'px';$('res').classList.toggle('dar',R<125);$('res').hidden=false;ipucu('');
-  if(st){[523,659,784,1046].slice(0,st+1).forEach((f,i)=>tone(f,.3,'triangle',.16,f,i*.09));if(st==3)for(let i=0;i<46;i++)burst(rnd(0,W),rnd(cy-R,cy),pick(['#d7263d','#fff8ea','#f38ca5','#7e96eb','#fad446']),1)}
-  else{tone(300,.35,'triangle',.16,150);tone(200,.45,'triangle',.14,95,.18)}
+  if(st){nota(SEVIN.slice(0,st+1));if(st==3)nota([1318.5,1568,2093],.4,.07,.42);if(st==3)for(let i=0;i<46;i++)burst(rnd(0,W),rnd(cy-R,cy),pick(['#d7263d','#fff8ea','#f38ca5','#7e96eb','#fad446']),1)}
+  else nota(UZUL,.8,.15,late?.3:0)
 }
 
 /* ---------- Yiyecek dokusu ---------- */
@@ -813,10 +862,10 @@ function draw(){
 }
 const patience=()=>Math.max(5,lvl.sure*.55);
 function clock(dt){
-  if(mode=='cut'&&lvl.ozel=='g'&&go2&&peek>0){peek-=dt;if(peek<=0)tone(620,.12,'sine',.1,380)}
+  if(mode=='cut'&&lvl.ozel=='g'&&go2&&peek>0){peek-=dt;if(peek<=0)ses('plop',.7,1.2)}
   if(mode=='cut'&&lvl.sure&&go2){if(grace>0)grace-=dt;else{left0=Math.max(0,left0-dt);
-    if(!bored&&lvl.sure-left0>patience()&&lvl.w.some(w=>w.t=='sabirsiz')){bored=true;say('Tavşan sıkıldı!');tone(520,.12,'square',.05,300);tone(400,.2,'square',.05,200,.12)}
-    const c=Math.ceil(left0);if(c<=5&&c<tick&&c>0){tick=c;tone(880,.06,'sine',.1)}if(!left0)timeUp()}}
+    if(!bored&&lvl.sure-left0>patience()&&lvl.w.some(w=>w.t=='sabirsiz')){bored=true;say('Tavşan sıkıldı!');ses('pat')}
+    const c=Math.ceil(left0);if(c<=5&&c<tick&&c>0){tick=c;ses('tik',c==1?1.2:1,c%2?1:.84)}if(!left0)timeUp()}}
   const el=$('time');if(el.hidden!=!lvl.sure)el.hidden=!lvl.sure;if(lvl.sure){const k=left0/lvl.sure,cl=left0<=5&&mode=='cut'?'h':k<.45?'w':'';$('tb').style.clipPath=`inset(0 ${((1-k)*100).toFixed(1)}% 0 0 round 7px)`;if(el.className!=cl)el.className=cl;const t=Math.ceil(left0)+'';if($('ts').textContent!=t)$('ts').textContent=t}
 }
 function step(dt){
@@ -826,7 +875,7 @@ function step(dt){
   if(lvl.mv&&mode=='cut'){mt+=dt*(drag?.4:1);cx=W/2+Math.sin(mt*1.5)*lvl.mv*R}else if(mode=='end'||mode=='serve')cx+=(W/2-cx)*Math.min(1,dt*8);
   for(const p of parts){p.t+=dt*1.3;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=(p.g||620)*dt}parts=parts.filter(p=>p.t<1);
   if(mode=='wait'&&time>tS)serve();
-  if(mode=='serve'){served.land??=[];let all=true;for(const q of pieces){if(time-tS-q.t0>=.6){if(!q.done){q.done=true;served.land[q.j]??=time;tone(230+q.j*55,.18,'sine',.2,120)}}else all=false}
+  if(mode=='serve'){served.land??=[];let all=true;for(const q of pieces){if(time-tS-q.t0>=.6){if(!q.done){q.done=true;served.land[q.j]??=time;ses('plop',1,.86+q.j*.11)}}else all=false}
     lvl.w.forEach((w,j)=>{if(!served.to.includes(j)&&all)served.land[j]??=time});
     if(all&&time-tS-(pieces.length-1)*.22>1.35)finish()}
 }
@@ -841,7 +890,7 @@ function loop(t){requestAnimationFrame(loop);const gap=t-prev;prev=t;if(!$('ev')
 
 /* ---------- Girdi ---------- */
 const pt=e=>{const b=cv.getBoundingClientRect();return{x:e.clientX-b.left,y:e.clientY-b.top}};
-cv.addEventListener('pointerdown',e=>{try{ac??=new AudioContext();ac.resume()}catch(_){}if(mode!='cut'||drag)return;go2=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}const a=pt(e);drag={id:e.pointerId,a,b:a}});
+cv.addEventListener('pointerdown',e=>{if(mode!='cut'||drag)return;go2=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}const a=pt(e);drag={id:e.pointerId,a,b:a}});
 cv.addEventListener('pointermove',e=>{if(drag&&e.pointerId==drag.id)drag.b=pt(e)});
 cv.addEventListener('pointerup',e=>{if(!drag||e.pointerId!=drag.id)return;const{a}=drag,b=pt(e);drag=null;if(Math.hypot(a.x-b.x,a.y-b.y)<12){const j=Math.max(0,Math.min(lvl.w.length-1,a.x/W*lvl.w.length|0));if(a.y>H-bot-104-hr()*2.4-70&&lvl.w[j].t)ipucu(HUY[lvl.who[j]][2]);return}cut(toLocal(a.x,a.y),toLocal(b.x,b.y))});
 cv.addEventListener('pointercancel',()=>drag=null);
@@ -860,7 +909,7 @@ const molaYaz=()=>$('pi').textContent=ad(lvl.n)+(mode=='cut'&&lvl.sure?(dil=='tr
 function pause(){if(busy||!$('ev').hidden||!$('duel').hidden||$('studyo')||!$('load').hidden||!$('mekan').hidden||!$('pause').hidden||!$('menu').hidden)return;drag=null;molaYaz();$('pause').hidden=false;$('resume').focus({preventScroll:true})}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&lvl&&mode=='cut'&&lvl.sure&&go2)pause()});
 addEventListener('keydown',e=>{if(e.key=='Escape'&&lvl)!$('ayar').hidden?$('ayar').hidden=true:$('pause').hidden?pause():resume()});
-$('mb').onclick=()=>{$('mekan').hidden=true;tone(523,.2,'triangle',.14,784)};
+$('mb').onclick=()=>{$('mekan').hidden=true;nota(BASLA,.7,.1)};
 $('bpause').onclick=pause;$('resume').onclick=resume;$('prest').onclick=()=>{resume();again()};
 $('bre').onclick=again;$('again').onclick=again;$('bmenu').onclick=menu;$('close').onclick=resume;
 /* Dil değişince açık olan her şey yerinde yeniden yazılır, bölüm baştan başlamaz */
@@ -928,7 +977,7 @@ function dKodlu(g,yap,yazi,bak){let hata='';const y=$('dkod');y.value='';const g
   y.onkeydown=e=>{if(e.key=='Enter')git()};dPano(()=>{const o=yap();return{...o,giris:1,e1:g.m||o.e1,e2:hata||o.e2,hata,b:[g.b(),[yazi,git]]}})}
 /* Profil: hayvanlar ve sabit kod */
 function pAc(){if(CANLI)return cProfil();return dPano(()=>({h:'Profilim',hay:1,b:[],c:'Tamam'}));const g=dYolla(pKod(save.profil.id),0,'Kodu gönder');dPano(()=>({h:'Profilim',hay:1,e1:g.m||'Senin kodun',kod:pKod(save.profil.id),b:[g.b()],c:'Tamam'}))}
-$('dhay').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k)return cCagir(+b.dataset.k);save.profil.h=b.dataset.h;store();tone(660,.12,'triangle',.12,880);pYaz();dYaz?.()};
+$('dhay').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k)return cCagir(+b.dataset.k);save.profil.h=b.dataset.h;store();nota([783.99],.6);pYaz();dYaz?.()};
 const pYaz=()=>{$('profim').src=`img/${save.profil.h}-mutlu.webp`};pYaz();$('bprof').onclick=()=>hazirsa(pAc)();
 /* Bot: sapması tabak zorlaştıkça büyür. Oyuncu kazandıkça ustalaşır, kaybettikçe yumuşar */
 function dBot(){const z=Math.max(.4,Math.min(2,+save.bot||1.1)),s=TURN.map((n,i)=>dSay({e:Math.round(z*(.6+(Math.random()+Math.random())*3.1)*(1+.13*i)*100)/100}));dYeni(Math.random()*1048576|0,s,true)}
@@ -943,14 +992,14 @@ function dKes(e,bad){const d=duel,T=served.a.reduce((x,v)=>x+v,0),ham=Math.max(.
     $('rp').textContent=`${t('Sen')}: ${dPuan(q)}\n${t(d.m?'Arkadaşın':AD[rakip])}: ${r==null?d.ro.length==i&&d.kabul?t('Arkadaşın kesiyor').replace(/^(Arkadaşın|Your friend is) /,'')+'…':'-':dPuan(r)}`;$('next').textContent=t(i==4?'Sonucu gör':i==3?'Son tabak':'Sonraki tabak')};
   yazSonuc();
   $('stars').hidden=$('again').hidden=true;$('next').hidden=false;$('next').className='go';$('res').style.top=cy+'px';$('res').classList.add('dar');$('res').hidden=false;ipucu('');
-  if(!dYok(q)&&dDeg(q)<=8)[523,659,784].forEach((f,i)=>tone(f,.3,'triangle',.16,f,i*.09));else{tone(300,.35,'triangle',.16,150);tone(200,.45,'triangle',.14,95,.18)}}
+  if(!dYok(q)&&dDeg(q)<=8)nota(SEVIN.slice(0,3));else nota(UZUL,.8,.15,late?.3:0)}
 function dIleri(){const d=duel;if(d.tur==4)return d.bot?dBitti(d.s,d.rakip):d.m?cSon(d.m):dGonder(d.f);d.tur++;dBasla()}
 /* Tabaklar bitti, arkadaşın sonucu bekleniyor */
 function dGonder(f){const P=save.profil,a=save.ark[f],kod=dKod(P.id,f,a.n,a.s,P.h);dKodlu(dYolla(kod,1,'Sonucu gönder'),()=>({h:'Bitti!',e1:'Senin sonuç kodun',e2:'Arkadaşının sonuç kodu',kod,uzun:1}),'Kazananı gör',k=>{
   if(!k?.son)return'Kod yanlış, bir daha bak';if(k.son==kod.replace(/-/g,''))return'Bu senin kodun, arkadaşınınkini yaz';const x=dAc12(k.son,f,P.id,a.n);if(!x)return'Kod bu maça ait değil';dBittiArk(f,x)})}
 function dBittiArk(f,x){const P=save.profil,a=save.ark[f],s=a.s,kod=dKod(P.id,f,a.n,s,P.h);a.h=x.h;a.n++;delete a.s;a.z=Date.now();dBitti(s,x.s,{f,kod,h:x.h})}
 function dBitti(a,b,ark){const p=[dTop(a),dTop(b)],k=p[0]==p[1]?-1:+(p[1]<p[0]),g=ark&&dYolla(ark.kod,1,'Sonucu gönder');if(ark){if(k>=0)save.ark[ark.f].p[k]++;store()}
-  if(k<1)[523,659,784,1046].forEach((f,i)=>tone(f,.25,'triangle',.14,f,i*.08));const bot=!ark,yeni=['Yeni düello',bot?()=>{rakipSec();dBot()}:()=>dArkBasla(ark.f)];if(bot){save.bot=Math.max(.4,Math.min(2,(+save.bot||1.1)*(k==0?.87:k==1?1.13:1)));store()}
+  if(k<1)nota(SEVIN);const bot=!ark,yeni=['Yeni düello',bot?()=>{rakipSec();dBot()}:()=>dArkBasla(ark.f)];if(bot){save.bot=Math.max(.4,Math.min(2,(+save.bot||1.1)*(k==0?.87:k==1?1.13:1)));store()}
   dPano(()=>({h:k<0?'Berabere!':k?(bot?t(AD[rakip])+' '+t('kazandı!'):'Arkadaşın kazandı!'):'Sen kazandın!',m:ark?t('Galibiyet')+': '+save.ark[ark.f].p.join(' - '):'',yuz:dYuz(k),rh:ark?.h,bot,puan:p,b:ark?[yeni,g.b()]:[yeni,['Arkadaşınla oyna',()=>{duel=null;dArk()}]]}))}
 /* Paylaş menüsü açılırsa oradan, yoksa panoya; ikisi de olmazsa kod elle seçilir */
 async function dPaylas(kod,cevap,then){const y=dil=='tr'?(cevap?`Slice & Share düellosunu bitirdim! Benim kodum: ${kod}\nOyunda Düello > Arkadaşınla oyna ekranına yaz, kazananı gör: `:`Slice & Share'de düello yapalım! Benim kodum: ${kod}\nOyunda Düello > Arkadaşınla oyna ekranına yaz, kendi kodunu da bana gönder: `):(cevap?`I finished our Slice & Share duel! My code: ${kod}\nEnter it under Duel > Play with a friend to see who won: `:`Let's duel in Slice & Share! My code: ${kod}\nEnter it under Duel > Play with a friend, and send me your code too: `),m=CANLI?(tr=>tr?`Slice & Share'de düello yapalım! Linke bas, Başla de: `:`Let's duel in Slice & Share! Open the link and press Start: `)(dil=='tr')+OYUN_LINK+'?d='+kod.replace('-',''):YENI;
@@ -975,7 +1024,7 @@ function cGel(){if(duel?.m){const m=cMac(duel.m);if(m){duel.ro=m.o;duel.rh=m.rh;
 /* Ana ekranda bekleyen davet ya da görülmemiş sonuç varsa gösterir */
 function cKapi(){if(!CANLI||$('ev').hidden||!$('duel').hidden||!$('menu').hidden||!$('ayar').hidden||$('studyo')||!window.esitbol?.ready)return;
   const d=cS.davet.find(d=>!cRed.has(d.id));if(d)return cDavet(d);const m=cS.mac.find(m=>m.sonuc!=null&&!m.gordum&&!cGor.has(m.id));if(m)cBitti(m)}
-function cDavet(d){tone(660,.16,'triangle',.14,880);tone(880,.2,'triangle',.12,990,.16);dPano(()=>({h:'Düello daveti',m:`${t(AD[d.h]||'Arkadaşın')} ${t('seni düelloya çağırıyor')}`,yuz:['mutlu','mutlu'],rh:d.h,b:[['Kabul et',()=>{rpc('kabul',{p_id:d.id}).then(()=>{const m=cMac(d.id);m?cOyna(m):dCik()}).catch(()=>dCik())}],['Şimdi değil',()=>{cRed.add(d.id);rpc('kapat',{p_id:d.id}).catch(()=>0);dCik()}]],c:'Ana ekran',git:()=>{cRed.add(d.id);dCik()},canli:()=>{if(!cS.davet.some(x=>x.id==d.id)&&!cMac(d.id)?.kabul)dCik()}}))}
+function cDavet(d){nota([659.26,880,659.26,880],.8,.13);dPano(()=>({h:'Düello daveti',m:`${t(AD[d.h]||'Arkadaşın')} ${t('seni düelloya çağırıyor')}`,yuz:['mutlu','mutlu'],rh:d.h,b:[['Kabul et',()=>{rpc('kabul',{p_id:d.id}).then(()=>{const m=cMac(d.id);m?cOyna(m):dCik()}).catch(()=>dCik())}],['Şimdi değil',()=>{cRed.add(d.id);rpc('kapat',{p_id:d.id}).catch(()=>0);dCik()}]],c:'Ana ekran',git:()=>{cRed.add(d.id);dCik()},canli:()=>{if(!cS.davet.some(x=>x.id==d.id)&&!cMac(d.id)?.kabul)dCik()}}))}
 /* Kodum, arkadaşlarım ve yeni arkadaşın kodu tek ekranda */
 const cYeniDavet=()=>{const d=cS.davet.find(d=>!cRed.has(d.id));if(d)cDavet(d)};
 let cAlan='';
@@ -987,14 +1036,14 @@ function cCagir(k){if(cIs)return;cIs=1;cKayit().then(()=>rpc('cagir',{p_rakip:k}
 /* Davet gitti: arkadaş kabul edince ikisi birden başlar */
 function cBekle(id){const m0=cMac(id);let yok=0;dPano(()=>({h:yok?'Arkadaşın şimdi oynamıyor':'Davet gönderildi',m:yok?'':'Arkadaşın gelince düello başlayacak.',yuz:['mutlu','normal'],rh:m0.rh,b:yok?[]:[['Beklemeden başla',()=>cOyna(cMac(id)||m0)]],hiz:!yok,c:yok?'Geri':'Vazgeç',git:()=>{if(!yok)rpc('kapat',{p_id:id}).catch(()=>0);cArk()},
   canli:()=>{const m=cMac(id);if(m?.kabul)return cOyna(m);if((!m||m.kapali)&&!yok){yok=1;dYaz()}}}));cYokla()}
-function cOyna(m){tone(523,.2,'triangle',.14,784);if(m.ben.length>4)return cSon(m.id);dYeni(m.no,null,false,null,m);duel.kabul=m.kabul;cYokla()}
+function cOyna(m){nota(BASLA,.7,.1);if(m.ben.length>4)return cSon(m.id);dYeni(m.no,null,false,null,m);duel.kabul=m.kabul;cYokla()}
 /* Tabak sonucu sırayla gönderilir; bağlantı koparsa gelene kadar yeniden denenir */
 function cTabak(id,i,q){cKuy.push({p_id:id,p_i:i,p_q:q});cYolla()}
 let cGid=0;async function cYolla(){if(cGid)return;cGid=1;while(cKuy.length)try{await rpc('tabak',cKuy[0]);cKuy.shift()}catch(e){if(/deger|kimlik/.test(e.message))cKuy.shift();else await new Promise(r=>setTimeout(r,2000))}cGid=0}
 /* Beş tabak bitti: arkadaş da bitirince sonuç kendiliğinden gelir */
 function cSon(id){const bak=()=>{const m=cMac(id);if(m?.sonuc!=null){cBitti(m);return 1}};if(bak())return;dPano(()=>{const m=cMac(id),n=m?.o.length||0;return{h:'Bitti!',m:n||m?.kabul?`${t('Arkadaşın kesiyor')}: ${n} / 5`:'Arkadaşın henüz başlamadı. Sonuç burada ve ana ekranda çıkacak.',yuz:['mutlu','normal'],rh:m?.rh||duel?.rh,b:[],c:'Ana ekran',hiz:1,canli:()=>{bak()||dYaz()}}});cYokla(1)}
 function cBitti(m){cGor.add(m.id);if(!m.gordum)rpc('gordum',{p_id:m.id}).catch(()=>0);const p=[dTop(m.ben),dTop(m.o)],k=m.sonuc,a=cS.ark.find(a=>a.kod==m.rakip);
-  if(k<1)[523,659,784,1046].forEach((f,i)=>tone(f,.25,'triangle',.14,f,i*.08));else{tone(300,.35,'triangle',.16,150);tone(200,.45,'triangle',.14,95,.18)}
+  if(k<1)nota(SEVIN);else nota(UZUL,.8,.15,late?.3:0)
   dPano(()=>({h:k<0?'Berabere!':k?'Arkadaşın kazandı!':'Sen kazandın!',m:a?`${t('Galibiyet')}: ${a.g} - ${a.m}`:'',yuz:dYuz(k),rh:m.rh,puan:p,b:[['Yeni düello',()=>cCagir(m.rakip)]],canli:()=>{const d=cS.davet.find(d=>d.kod==m.rakip&&!cRed.has(d.id));if(d)cDavet(d)}}))}
 function cProfil(){let g=null,h='';const kur=()=>{if(save.canli&&!g)g=dYolla(cYaz(save.canli.kod),0,'Kodu gönder')};kur();dPano(()=>({h:'Profilim',hay:1,e1:h||g?.m||'Senin kodun',kod:save.canli?cYaz(save.canli.kod):'···',b:[g?g.b():['Bağlanıyor',()=>0]],c:'Tamam'}));cKayit().then(()=>{kur();if(!$('duel').hidden)dYaz?.();cYokla(1)}).catch(e=>{h=cHata(e);if(!$('duel').hidden)dYaz?.()})}
 if(CANLI){document.addEventListener('visibilitychange',()=>cYokla(1));addEventListener('pointerdown',()=>{if(Date.now()-cBos>6e5)setTimeout(()=>cYokla(1));cBos=Date.now()},true);
@@ -1009,7 +1058,7 @@ function evYer(){const z=document.querySelector('#ev .tez'),i=z.querySelector('.
   const e=$('ev'),bos=e.clientHeight-parseFloat(getComputedStyle(e).paddingTop)-S-e.querySelector('.dost').offsetHeight+14-10;e.querySelector('.logo').style.maxWidth=Math.max(120,bos*720/589)+'px'}
 function evYaz(){const o=lvl&&!/^Tur /.test(lvl.n),i=o?idx:Math.min(+save.i||0,reach()),v=o?lvl.v:i/20|0;$('evn').textContent=o?ad(lvl.n):ad('Bölüm')+' '+(i+1);$('ev').style.backgroundImage=`url(img/mekan${v}.webp)`;document.querySelector('#ev .tez').style.backgroundImage=`url(img/tezgah${v}.webp)`;evYer()}
 const hazirsa=f=>()=>{const l=$('load'),z=()=>{if(window.esitbol.ready&&!busy){l.hidden=true;return f()}l.hidden=false;if(!l.dataset.kop)$('bar').value=Math.max(.04,+l.dataset.yuk||0);requestAnimationFrame(z)};z()};
-$('bduel').onclick=hazirsa(dAc);$('oyna').onclick=hazirsa(()=>{$('ev').hidden=true;tone(523,.2,'triangle',.14,784)});$('evb').onclick=hazirsa(menu);$('eva').onclick=()=>$('bayar').onclick();
+$('bduel').onclick=hazirsa(dAc);$('oyna').onclick=hazirsa(()=>{$('ev').hidden=true;nota(BASLA,.7,.1)});$('evb').onclick=hazirsa(menu);$('eva').onclick=()=>$('bayar').onclick();
 $('bev').onclick=()=>{$('pause').hidden=true;if(duel)return dCik();evYaz();$('ev').hidden=false};
 evYaz();
 $('next').onclick=()=>duel?dIleri():endless?order():idx<LEVELS.length-1?go(idx+1):menu();
