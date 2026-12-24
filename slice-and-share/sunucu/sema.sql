@@ -30,21 +30,14 @@ begin
   if not exists (select 1 from oyun.oyuncu o where o.kod = p_kod and o.gizli = p_gizli) then raise exception 'kimlik'; end if;
 end $$;
 
+-- Tabak sonucu: 100 + yüzde birlik sapma (100-3099), 3100 olmadı, 3101 süre bitti; 80'den küçükler eski sürümden
 create or replace function oyun.sapma(q smallint) returns numeric language sql immutable set search_path = '' as
-$$ select least(30, case when q < 50 then q / 10.0 else q - 45 end) $$;
+$$ select least(30, case when q >= 100 then (q - 100) / 100.0 when q > 77 then 30 when q < 50 then q / 10.0 else q - 45 end) $$;
 
--- Kazanan: 0 a, 1 b, -1 berabere. Tabak başına 1, son tabak 2 puan; eşitse toplam sapması az olan
-create or replace function oyun.kazanan(sa smallint[], sb smallint[]) returns smallint language plpgsql immutable set search_path = '' as $$
-declare pa int := 0; pb int := 0; ta numeric := 0; tb numeric := 0; i int;
-begin
-  for i in 1..5 loop
-    if sa[i] < sb[i] then pa := pa + case when i = 5 then 2 else 1 end; elsif sb[i] < sa[i] then pb := pb + case when i = 5 then 2 else 1 end; end if;
-    ta := ta + oyun.sapma(sa[i]); tb := tb + oyun.sapma(sb[i]);
-  end loop;
-  if pa <> pb then return case when pa > pb then 0 else 1 end; end if;
-  if abs(ta - tb) < 0.05 then return -1; end if;
-  return case when ta < tb then 0 else 1 end;
-end $$;
+-- Kazanan: 0 a, 1 b, -1 berabere. 5 tabakta toplam sapması az olan
+create or replace function oyun.kazanan(sa smallint[], sb smallint[]) returns smallint language sql immutable set search_path = '' as $$
+  select case when x.ta = x.tb then -1 when x.ta < x.tb then 0 else 1 end::smallint
+  from (select (select sum(oyun.sapma(q)) from unnest(sa) q) ta, (select sum(oyun.sapma(q)) from unnest(sb) q) tb) x $$;
 
 -- Oyuncunun gördüğü her şey: gelen davetler, süren ve sonucu görülmemiş maçlar, arkadaşlar
 create or replace function oyun.gorunum(p_kod int) returns jsonb language sql stable set search_path = '' as $$
@@ -127,7 +120,7 @@ end $$;
 create or replace function public.ss_tabak(p_kod int, p_gizli uuid, p_id bigint, p_i int, p_q int) returns jsonb language plpgsql security definer set search_path = '' as $$
 begin
   perform oyun.dogru(p_kod, p_gizli);
-  if p_i not between 0 and 4 or p_q not between 0 and 79 then raise exception 'deger'; end if;
+  if p_i not between 0 and 4 or (p_q not between 100 and 3101 and p_q not between 0 and 79) then raise exception 'deger'; end if;
   update oyun.mac set sa = sa || p_q::smallint, degisme = now() where id = p_id and a = p_kod and cardinality(sa) = p_i and not kapali;
   update oyun.mac set sb = sb || p_q::smallint, kabul = true, degisme = now() where id = p_id and b = p_kod and cardinality(sb) = p_i and not kapali;
   update oyun.mac set sonuc = oyun.kazanan(sa, sb) where id = p_id and (a = p_kod or b = p_kod) and sonuc is null and cardinality(sa) = 5 and cardinality(sb) = 5;
