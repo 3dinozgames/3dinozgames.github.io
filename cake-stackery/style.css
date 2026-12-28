@@ -6,3 +6,5 @@ nav a.on{background:#fff;border-color:#fff}
 main{max-width:760px;margin:0 auto;padding:24px 20px 60px}h1{font-size:26px;margin:0 0 8px}h3{color:#c2577a;margin:26px 0 6px;font-size:19px}
 a{color:#c2577a}li{margin:6px 0}footer{text-align:center;opacity:.7;font-size:13px;padding:0 20px 40px}
 [data-l]{display:none}body.tr [data-l=tr],body.en [data-l=en]{display:block}nav span[data-l]{display:none}body.tr nav span[data-l=tr],body.en nav span[data-l=en]{display:inline}
+
+body.en .kv{display:none}
