@@ -22,6 +22,8 @@ create table if not exists oyun.mac(
   check (a <> b));
 create index if not exists mac_a on oyun.mac(a, id desc);
 create index if not exists mac_b on oyun.mac(b, id desc);
+-- za, zb: oyuncunun maçtaki son hareketi (başlama ya da tabak). dusen: 0 a, 1 b
+alter table oyun.mac add column if not exists za timestamptz, add column if not exists zb timestamptz, add column if not exists dusen smallint;
 alter table oyun.oyuncu enable row level security;
 alter table oyun.mac enable row level security;
 
@@ -39,6 +41,14 @@ create or replace function oyun.kazanan(sa smallint[], sb smallint[]) returns sm
   select case when x.ta = x.tb then -1 when x.ta < x.tb then 0 else 1 end::smallint
   from (select (select sum(oyun.sapma(q)) from unnest(sa) q) ta, (select sum(oyun.sapma(q)) from unnest(sb) q) tb) x $$;
 
+-- İkisi de başladıysa ve biri 70 saniyedir tabak kesmediyse düşer, öteki kazanır. İlk duran düşer
+create or replace function oyun.dusur(p_kod int) returns void language sql set search_path = '' as $$
+  update oyun.mac m set dusen = x.d, sonuc = 1 - x.d, degisme = now()
+  from (select id, case when ta and (not tb or za <= zb) then 0 else 1 end::smallint d
+        from (select id, za, zb, cardinality(sa) < 5 and za < now() - interval '70 seconds' ta, cardinality(sb) < 5 and zb < now() - interval '70 seconds' tb
+              from oyun.mac where (a = p_kod or b = p_kod) and sonuc is null and not kapali and za is not null and zb is not null) y where ta or tb) x
+  where m.id = x.id and m.sonuc is null $$;
+
 -- Oyuncunun gördüğü her şey: gelen davetler, süren ve sonucu görülmemiş maçlar, arkadaşlar
 create or replace function oyun.gorunum(p_kod int) returns jsonb language sql stable set search_path = '' as $$
   select jsonb_build_object(
@@ -49,7 +59,8 @@ create or replace function oyun.gorunum(p_kod int) returns jsonb language sql st
       select jsonb_build_object('id', m.id, 'no', m.no, 'rakip', o.kod, 'rh', o.h, 'kabul', m.kabul, 'kapali', m.kapali,
         'ben', case when m.a = p_kod then m.sa else m.sb end, 'o', case when m.a = p_kod then m.sb else m.sa end,
         'sonuc', case when m.sonuc is null or m.sonuc = -1 then m.sonuc when m.a = p_kod then m.sonuc else 1 - m.sonuc end,
-        'gordum', case when m.a = p_kod then m.ga else m.gb end) j
+        'gordum', case when m.a = p_kod then m.ga else m.gb end,
+        'dustu', case when m.dusen is null then null when (m.dusen = 0) = (m.a = p_kod) then 'ben' else 'o' end, 'surer', m.za is not null and m.zb is not null and m.sonuc is null and not m.kapali) j
       from oyun.mac m join oyun.oyuncu o on o.kod = case when m.a = p_kod then m.b else m.a end
       where (m.a = p_kod or m.b = p_kod) and m.degisme > now() - interval '7 days'
         and (not m.kapali or m.degisme > now() - interval '2 minutes')
@@ -80,6 +91,7 @@ end $$;
 create or replace function public.ss_sor(p_kod int, p_gizli uuid, p_h text) returns jsonb language plpgsql security definer set search_path = '' as $$
 begin
   perform oyun.dogru(p_kod, p_gizli);
+  perform oyun.dusur(p_kod);
   update oyun.oyuncu set son = now(), h = p_h where kod = p_kod and (h <> p_h or son < now() - interval '5 seconds');
   return oyun.gorunum(p_kod);
 end $$;
@@ -91,6 +103,7 @@ begin
   perform oyun.dogru(p_kod, p_gizli);
   if p_rakip = p_kod then raise exception 'kendin'; end if;
   if not exists (select 1 from oyun.oyuncu where kod = p_rakip) then raise exception 'yok'; end if;
+  perform oyun.dusur(p_kod);
   perform pg_advisory_xact_lock(least(p_kod, p_rakip), greatest(p_kod, p_rakip));
   select * into m from oyun.mac x where ((x.a = p_kod and x.b = p_rakip) or (x.a = p_rakip and x.b = p_kod))
     and x.sonuc is null and not x.kapali and x.degisme > now() - interval '7 days' order by x.id desc limit 1;
@@ -121,9 +134,20 @@ create or replace function public.ss_tabak(p_kod int, p_gizli uuid, p_id bigint,
 begin
   perform oyun.dogru(p_kod, p_gizli);
   if p_i not between 0 and 4 or (p_q not between 100 and 3101 and p_q not between 0 and 79) then raise exception 'deger'; end if;
-  update oyun.mac set sa = sa || p_q::smallint, degisme = now() where id = p_id and a = p_kod and cardinality(sa) = p_i and not kapali;
-  update oyun.mac set sb = sb || p_q::smallint, kabul = true, degisme = now() where id = p_id and b = p_kod and cardinality(sb) = p_i and not kapali;
+  perform oyun.dusur(p_kod);
+  update oyun.mac set sa = sa || p_q::smallint, za = now(), zb = case when za is null and zb is not null then now() else zb end, degisme = now() where id = p_id and a = p_kod and cardinality(sa) = p_i and not kapali and sonuc is null;
+  update oyun.mac set sb = sb || p_q::smallint, zb = now(), za = case when zb is null and za is not null then now() else za end, kabul = true, degisme = now() where id = p_id and b = p_kod and cardinality(sb) = p_i and not kapali and sonuc is null;
   update oyun.mac set sonuc = oyun.kazanan(sa, sb) where id = p_id and (a = p_kod or b = p_kod) and sonuc is null and cardinality(sa) = 5 and cardinality(sb) = 5;
+  return oyun.gorunum(p_kod);
+end $$;
+
+-- Oyuncu maça girdi. Yalnız ilk girişte sayaç başlar; arkadaşı yarıda beklettiyse onun süresi de o an başlar
+create or replace function public.ss_basla(p_kod int, p_gizli uuid, p_id bigint) returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform oyun.dogru(p_kod, p_gizli);
+  perform oyun.dusur(p_kod);
+  update oyun.mac set za = now(), zb = case when zb is not null then now() end where id = p_id and a = p_kod and za is null and not kapali and sonuc is null;
+  update oyun.mac set zb = now(), za = case when za is not null then now() end where id = p_id and b = p_kod and zb is null and not kapali and sonuc is null;
   return oyun.gorunum(p_kod);
 end $$;
 
@@ -137,6 +161,6 @@ end $$;
 revoke all on all tables in schema oyun from public, anon, authenticated;
 revoke all on all functions in schema oyun from public, anon, authenticated;
 do $$ declare f text; begin
-  foreach f in array array['ss_kayit(text)','ss_sor(int,uuid,text)','ss_cagir(int,uuid,int)','ss_kabul(int,uuid,bigint)','ss_kapat(int,uuid,bigint)','ss_tabak(int,uuid,bigint,int,int)','ss_gordum(int,uuid,bigint)'] loop
+  foreach f in array array['ss_kayit(text)','ss_sor(int,uuid,text)','ss_cagir(int,uuid,int)','ss_kabul(int,uuid,bigint)','ss_kapat(int,uuid,bigint)','ss_tabak(int,uuid,bigint,int,int)','ss_gordum(int,uuid,bigint)','ss_basla(int,uuid,bigint)'] loop
     execute 'revoke all on function public.' || f || ' from public'; execute 'grant execute on function public.' || f || ' to anon, authenticated';
   end loop; end $$;
