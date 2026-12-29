@@ -909,6 +909,8 @@ cv.addEventListener('pointerdown',e=>{if(mode!='cut'||drag)return;go2=true;try{c
 cv.addEventListener('pointermove',e=>{if(drag&&e.pointerId==drag.id)drag.b=pt(e)});
 cv.addEventListener('pointerup',e=>{if(!drag||e.pointerId!=drag.id)return;const{a}=drag,b=pt(e);drag=null;if(Math.hypot(a.x-b.x,a.y-b.y)<12){const j=Math.max(0,Math.min(lvl.w.length-1,a.x/W*lvl.w.length|0));if(a.y>H-bot-104-hr()*2.4-70&&lvl.w[j].t)ipucu(HUY[lvl.who[j]][2]);return}cut(toLocal(a.x,a.y),toLocal(b.x,b.y))});
 cv.addEventListener('pointercancel',()=>drag=null);
+/* Parmağın kalktığı haber verilmezse kesme kilitli kalmasın */
+cv.addEventListener('lostpointercapture',e=>{if(drag?.id==e.pointerId)drag=null});
 const again=()=>{start(lvl);layout()};
 const go=load;
 function menu(){
@@ -1075,9 +1077,10 @@ function evYer(){const z=document.querySelector('#ev .tez'),i=z.querySelector('.
 function evYaz(){const o=lvl&&!/^Tur /.test(lvl.n),i=o?idx:Math.min(+save.i||0,reach()),v=o?lvl.v:i/20|0;$('evn').textContent=o?ad(lvl.n):ad('Bölüm')+' '+(i+1);$('ev').style.backgroundImage=`url(img/mekan${v}.webp)`;document.querySelector('#ev .tez').style.backgroundImage=`url(img/tezgah${v}.webp)`;evYer()}
 const hazirsa=f=>()=>{const l=$('load'),z=()=>{if(window.esitbol.ready&&!busy){l.hidden=true;return f()}l.hidden=false;if(!l.dataset.kop)$('bar').value=Math.max(.04,+l.dataset.yuk||0);requestAnimationFrame(z)};z()};
 $('bduel').onclick=hazirsa(dAc);$('oyna').onclick=hazirsa(()=>{$('ev').hidden=true;nota(BASLA,.7,.1)});$('evb').onclick=hazirsa(menu);$('eva').onclick=()=>$('bayar').onclick();
-$('bev').onclick=()=>{$('pause').hidden=true;if(duel)return dCik();evYaz();$('ev').hidden=false};
+$('bev').onclick=()=>{$('pause').hidden=true;/* Son kesiği yapıp çıkan, tabağı yeniden kesemez: sonucu yine sayılır */if(duel?.m){if(mode=='wait')serve();if(mode=='serve')finish()}if(duel)return dCik();evYaz();$('ev').hidden=false};
 evYaz();
-$('next').onclick=()=>duel?dIleri():endless?order():idx<LEVELS.length-1?go(idx+1):menu();
+/* Hızlı iki dokunuş bölüm ya da tabak atlatmasın */
+$('next').onclick=()=>busy||$('res').hidden||mode!='end'?0:duel?dIleri():endless?order():idx<LEVELS.length-1?go(idx+1):menu();
 const tazele=()=>{wallKey=plateKey=foreKey='';bub.length=0;for(const q of pieces){q.pk=0;q.still=''}};
 cv.addEventListener('contextlost',e=>e.preventDefault());cv.addEventListener('contextrestored',tazele);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lvl)tazele()});addEventListener('pageshow',e=>{if(e.persisted&&lvl)tazele()});
