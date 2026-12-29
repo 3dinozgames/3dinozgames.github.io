@@ -3,7 +3,7 @@ create schema if not exists oyun;
 revoke all on schema oyun from public, anon, authenticated;
 
 create table if not exists oyun.oyuncu(
-  kod int primary key check (kod between 100000 and 999999),
+  kod int primary key check (kod between 1000 and 999999),
   gizli uuid not null default gen_random_uuid(),
   h text not null default 'tavsan' check (h in ('ayi','tavsan','kedi','fare','panda','koala','kurbaga','domuz','penguen','fil','aslan','baykus')),
   olusma timestamptz not null default now(),
@@ -26,6 +26,22 @@ create index if not exists mac_b on oyun.mac(b, id desc);
 alter table oyun.mac add column if not exists za timestamptz, add column if not exists zb timestamptz, add column if not exists dusen smallint;
 alter table oyun.oyuncu enable row level security;
 alter table oyun.mac enable row level security;
+
+-- Kodlar 4 rakamlıdır; yarısı dolunca yeni gelenlere 5, sonra 6 rakamlı verilir. eski: kısaltılmadan önceki 6 rakamlı kod
+alter table oyun.oyuncu add column if not exists eski int;
+alter table oyun.oyuncu drop constraint if exists oyuncu_kod_check, add constraint oyuncu_kod_check check (kod between 1000 and 999999);
+create index if not exists oyuncu_gizli on oyun.oyuncu(gizli);
+create index if not exists oyuncu_eski on oyun.oyuncu(eski);
+create or replace function oyun.yeni_kod() returns int language plpgsql set search_path = '' as $$
+declare t int := 1000; k int;
+begin
+  while t < 100000 and (select count(*) from oyun.oyuncu where kod >= t and kod < t * 10) > t * 4.5 loop t := t * 10; end loop;
+  for i in 1..60 loop
+    k := t + floor(random() * t * 9)::int;
+    if not exists (select 1 from oyun.oyuncu where kod = k or eski = k) then return k; end if;
+  end loop;
+  raise exception 'yogun';
+end $$;
 
 create or replace function oyun.dogru(p_kod int, p_gizli uuid) returns void language plpgsql set search_path = '' as $$
 begin
@@ -80,12 +96,28 @@ declare k int; g uuid; i int := 0;
 begin
   if (select count(*) from oyun.oyuncu where olusma > now() - interval '1 minute') > 240 then raise exception 'yogun'; end if;
   loop
-    k := 100000 + floor(random() * 900000)::int; i := i + 1;
+    k := oyun.yeni_kod(); i := i + 1;
     begin
       insert into oyun.oyuncu(kod, h) values (k, p_h) returning gizli into g; exit;
     exception when unique_violation then if i > 30 then raise exception 'yogun'; end if; end;
   end loop;
   return jsonb_build_object('kod', k, 'gizli', g);
+end $$;
+
+-- 6 rakamlı eski kodu kısaltır; maçlar ve galibiyetler yeni koda geçer. Cevap yolda kaybolursa tekrar çağrılınca aynı yeni kodu verir
+create or replace function public.ss_kisalt(p_kod int, p_gizli uuid) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare o oyun.oyuncu; k int;
+begin
+  select * into o from oyun.oyuncu where gizli = p_gizli and (kod = p_kod or eski = p_kod) for update;
+  if not found then raise exception 'kimlik'; end if;
+  if o.kod < 100000 then return jsonb_build_object('kod', o.kod); end if;
+  k := oyun.yeni_kod();
+  if k > 99999 then return jsonb_build_object('kod', o.kod); end if;
+  insert into oyun.oyuncu(kod, gizli, h, olusma, son, eski) values (k, o.gizli, o.h, o.olusma, now(), o.kod);
+  update oyun.mac set a = k where a = o.kod;
+  update oyun.mac set b = k where b = o.kod;
+  delete from oyun.oyuncu where kod = o.kod;
+  return jsonb_build_object('kod', k);
 end $$;
 
 create or replace function public.ss_sor(p_kod int, p_gizli uuid, p_h text) returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -101,6 +133,7 @@ create or replace function public.ss_cagir(p_kod int, p_gizli uuid, p_rakip int)
 declare m oyun.mac; i bigint;
 begin
   perform oyun.dogru(p_kod, p_gizli);
+  p_rakip := coalesce((select kod from oyun.oyuncu where kod = p_rakip), (select kod from oyun.oyuncu where eski = p_rakip limit 1), p_rakip);
   if p_rakip = p_kod then raise exception 'kendin'; end if;
   if not exists (select 1 from oyun.oyuncu where kod = p_rakip) then raise exception 'yok'; end if;
   perform oyun.dusur(p_kod);
@@ -161,6 +194,6 @@ end $$;
 revoke all on all tables in schema oyun from public, anon, authenticated;
 revoke all on all functions in schema oyun from public, anon, authenticated;
 do $$ declare f text; begin
-  foreach f in array array['ss_kayit(text)','ss_sor(int,uuid,text)','ss_cagir(int,uuid,int)','ss_kabul(int,uuid,bigint)','ss_kapat(int,uuid,bigint)','ss_tabak(int,uuid,bigint,int,int)','ss_gordum(int,uuid,bigint)','ss_basla(int,uuid,bigint)'] loop
+  foreach f in array array['ss_kayit(text)','ss_kisalt(int,uuid)','ss_sor(int,uuid,text)','ss_cagir(int,uuid,int)','ss_kabul(int,uuid,bigint)','ss_kapat(int,uuid,bigint)','ss_tabak(int,uuid,bigint,int,int)','ss_gordum(int,uuid,bigint)','ss_basla(int,uuid,bigint)'] loop
     execute 'revoke all on function public.' || f || ' from public'; execute 'grant execute on function public.' || f || ' to anon, authenticated';
   end loop; end $$;

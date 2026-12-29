@@ -945,7 +945,7 @@ const CANLI=/(^|\.)github\.io$|^localhost$/.test(location.hostname),OYUN_LINK=CA
 let dYaz=null,cPanel=null,cHiz=false;
 /* Profil: seçilen hayvan ve hiç değişmeyen 6 rakamlı kod (5 rakam kimlik + 1 kontrol). Arkadaşlar kimlikle tutulur:
    n sıradaki maç, s o maçtaki sonuçlarım (sonuç bekleniyorsa), p toplam galibiyet, h arkadaşın hayvanı */
-delete save.duel;delete save.duello;delete save.davet;{const c=save.canli;if(c&&!(c.kod>=1e5&&c.kod<1e6&&/^[\da-f-]{36}$/i.test(c.gizli)))delete save.canli}
+delete save.duel;delete save.duello;delete save.davet;{const c=save.canli;if(c&&!(c.kod>=1e3&&c.kod<1e6&&/^[\da-f-]{36}$/i.test(c.gizli)))delete save.canli}
 {const q=save.profil;if(!q||typeof q!='object'||!(q.id>9999&&q.id<100000))save.profil={id:10000+Math.random()*90000|0,h:'tavsan'};if(!WHO.includes(save.profil.h))save.profil.h='tavsan';if(!save.ark||typeof save.ark!='object'||Array.isArray(save.ark))save.ark={};store()}
 const pKod=id=>{let k=0;[...String(id)].forEach((c,i)=>k+=c*[3,7,1,9,3][i]);return(id+String((10-k%10)%10)).replace(/^(...)/,'$1-')};
 /* Bir tabağın sonucu: 100 + yüzde birlik sapma (100-3099), 3100 olmadı, 3101 süre bitti. Olmayan tabak 30 sapma sayılır.
@@ -973,7 +973,7 @@ function dTabaklar(no){const R=dRast(no*7919+13),sec=a=>a[R()*a.length|0],v=R()*
 /* Oyunun kendi rakibi: her düelloda başka bir hayvan, adıyla anılır */
 const AD={ayi:'Ayı',tavsan:'Tavşan',kedi:'Kedi',fare:'Fare',panda:'Panda',koala:'Koala',kurbaga:'Kurbağa',domuz:'Domuz',penguen:'Penguen',fil:'Fil',aslan:'Aslan',baykus:'Baykuş'};
 let rakip='kedi';const rakipSec=()=>{rakip=pick(WHO.filter(h=>h!=save.profil.h&&h!=rakip))},dRakip=()=>rakip;
-function dPano(yap){dYaz=()=>{const o=yap(),v=$('dkod').value;$('dh').textContent=t(o.h);$('dp').textContent=t(o.m||'');$('dp').hidden=!o.m;$('dk').hidden=!o.yuz;$('dhay').hidden=!o.hay;if(o.hay)$('dhay').innerHTML=WHO.map(h=>`<button data-h="${h}" class="${h==save.profil.h?'sec':''}" aria-pressed="${h==save.profil.h}"><img src="img/${h}-mutlu.webp" alt="${h}"></button>`).join('');$('dkutu').hidden=!o.kod;$('dkutu').textContent=o.kod||'';for(const[k,m]of[['dl1',o.e1],['dl2',o.e2]]){$(k).hidden=!m;$(k).textContent=t(m||'')}$('dl2').classList.toggle('hata',!!o.hata);$('dkod').hidden=!o.giris;$('dkod').placeholder=o.uzun?'0000-0000-0000':'000-000';
+function dPano(yap){dYaz=()=>{const o=yap(),v=$('dkod').value;$('dh').textContent=t(o.h);$('dp').textContent=t(o.m||'');$('dp').hidden=!o.m;$('dk').hidden=!o.yuz;$('dhay').hidden=!o.hay;if(o.hay)$('dhay').innerHTML=WHO.map(h=>`<button data-h="${h}" class="${h==save.profil.h?'sec':''}" aria-pressed="${h==save.profil.h}"><img src="img/${h}-mutlu.webp" alt="${h}"></button>`).join('');$('dkutu').hidden=!o.kod;$('dkutu').textContent=o.kod||'';for(const[k,m]of[['dl1',o.e1],['dl2',o.e2]]){$(k).hidden=!m;$(k).textContent=t(m||'')}$('dl2').classList.toggle('hata',!!o.hata);$('dkod').hidden=!o.giris;$('dkod').placeholder=o.uzun?'0000-0000-0000':'0000';
     if(o.yuz)$('dk').innerHTML=[[save.profil.h,'Sen'],[o.rh||dRakip(),'Arkadaşın']].map((y,j)=>`<div><img src="img/${y[0]}-${o.yuz[j]}.webp" alt=""><span>${t(j&&o.bot?AD[rakip]:y[1])}</span>${o.puan?`<b>${dSayi(o.puan[j])}</b><small>${t('toplam sapma')}</small>`:''}</div>`).join('<span></span>');
     cPanel=null;if(o.ark?.length){$('dhay').hidden=false;$('dhay').innerHTML=o.ark.map(a=>`<button data-k="${+a.kod}" class="${a.acik?'acik':''}" aria-label="${t('Arkadaşın')} ${+a.kod}"><img src="img/${WHO.includes(a.h)?a.h:'tavsan'}-mutlu.webp" alt=""></button>`).join('')}cPanel=o.canli||null;cHiz=!!o.hiz;
     [$('dg'),$('dg2')].forEach((b,i)=>{const d=o.b[i];b.hidden=!d;if(d){b.textContent=t(d[0]);b.onclick=d[1]}});$('dcik').textContent=t(o.c||'Ana ekran');$('dcik').onclick=o.git||dCik};dYaz();
@@ -1028,13 +1028,15 @@ async function dPaylas(kod,cevap,then){const y=dil=='tr'?(cevap?`Slice & Share d
 /* ---------- Canlı düello: sunucu ---------- */
 const SB='https://ghhzipiadmjizkgzatdg.supabase.co',SBK='sb_publishable_GWEFPfeidTwVZqCuNtZL9w_anP7H-Gb';
 let cS={davet:[],mac:[],ark:[]},cSay=0,cEn=0,cT=0,cKay=null,cBos=Date.now();const cRed=new Set(),cGor=new Set(),cGec=new Set(),cKuy=[];
-const cYaz=k=>String(k).replace(/^(...)/,'$1-'),cMac=id=>cS.mac.find(m=>m.id==id);
+const cYaz=k=>String(k).length>5?String(k).replace(/^(...)/,'$1-'):String(k),cMac=id=>cS.mac.find(m=>m.id==id);
 async function rpc(ad,g={}){const K=save.canli,n=++cSay,c=typeof AbortController=='function'?new AbortController():null,z=setTimeout(()=>c?.abort(),9000);
   try{const r=await fetch(`${SB}/rest/v1/rpc/ss_${ad}`,{method:'POST',headers:{apikey:SBK,'Content-Type':'application/json'},body:JSON.stringify(ad=='kayit'?g:{p_kod:K.kod,p_gizli:K.gizli,...g}),signal:c?.signal}),j=await r.json().catch(()=>null);
-    if(!r.ok){if(j?.message=='kimlik'&&save.canli==K){delete save.canli;store()}throw Error(j?.message||'ag')}
+    if(!r.ok){if(j?.message=='kimlik'&&save.canli==K){if(K.kod>99999&&ad!='kisalt')cKisa();else{delete save.canli;store()}}throw Error(j?.message||'ag')}
     if(j.davet&&n>cEn){cEn=n;cS=j;cGel()}return j}finally{clearTimeout(z)}}
 /* İlk düelloda ya da profil açılınca oyuncu kaydolur; kod bir daha değişmez */
 const cKayit=()=>save.canli?Promise.resolve():cKay??=rpc('kayit',{p_h:save.profil.h}).then(j=>{save.canli={kod:j.kod,gizli:j.gizli};store()}).finally(()=>cKay=null);
+/* Eskiden kalan 6 rakamlı kod bir kez 4 rakama iner; arkadaşlar ve galibiyetler aynen kalır */
+let cKs=null;const cKisa=()=>!(save.canli?.kod>99999)?Promise.resolve():cKs??=rpc('kisalt').then(j=>{if(save.canli&&j.kod!=save.canli.kod){save.canli={kod:j.kod,gizli:save.canli.gizli};store()}}).catch(()=>{setTimeout(()=>{cKs=null;cKisa()},5000)});
 const cHata=e=>({yok:'Böyle bir kod yok',kendin:'Bu senin kodun, arkadaşınınkini yaz',yogun:'Çok hızlı, biraz sonra dene'}[e.message]||'Bağlantı yok, yeniden dene');
 /* Yoklama: düello sırasında 1,5 saniyede, ana ekranda 6 saniyede bir. Tek kişilik oyunda ve sayfa arkadayken durur */
 function cYokla(hemen){clearTimeout(cT);if(!CANLI||document.hidden)return;const sicak=cPanel?cHiz:!!duel?.m,ac=sicak||!$('ev').hidden||!$('duel').hidden,bekle=()=>{clearTimeout(cT);cT=setTimeout(()=>cYokla(1),sicak?1500:Date.now()-cBos>6e5?25e3:cPanel?4000:6000)};
@@ -1048,9 +1050,9 @@ function cDavet(d){nota([659.26,880,659.26,880],.8,.13);dPano(()=>({h:'Düello d
 /* Kodum, arkadaşlarım ve yeni arkadaşın kodu tek ekranda */
 const cYeniDavet=()=>{const d=cS.davet.find(d=>!cRed.has(d.id));if(d)cDavet(d)};
 let cAlan='';
-function cArk(hata){const y=$('dkod');y.value=cAlan;cAlan='';let g=null;const kur=()=>{if(save.canli&&!g)g=dYolla(cYaz(save.canli.kod),0,'Kodu gönder')},git=()=>{const d=y.value.replace(/\D/g,''),k=d.length==6?d:(y.value.match(/(?<!\d)(\d{3})[-\s](\d{3})(?!\d)/)||[]).slice(1).join('');if(!k){hata='Kod yanlış, bir daha bak';return dYaz()}y.blur();cCagir(+k)};kur();
+function cArk(hata){const y=$('dkod');y.value=cAlan;cAlan='';let g=null;const kur=()=>{if(save.canli&&(!g||g.k!=save.canli.kod)){g=dYolla(cYaz(save.canli.kod),0,'Kodu gönder');g.k=save.canli.kod}},git=()=>{const v=y.value,d=v.replace(/[\s.-]/g,''),k=/^\d{4,6}$/.test(d)?d:(v.match(/[?&]d=(\d{4,6})/)||v.match(/(?<!\d)(\d{4,6})(?!\d)/)||[])[1];if(!k){hata='Kod yanlış, bir daha bak';return dYaz()}y.blur();cCagir(+k)};kur();
   y.onkeydown=e=>{if(e.key=='Enter')git()};dPano(()=>({h:'Düello',e1:g?.m||'Senin kodun',kod:save.canli?cYaz(save.canli.kod):'···',ark:cS.ark.slice(0,4),giris:1,e2:hata||'Arkadaşının kodu',hata,b:[g?g.b():['Bağlanıyor',()=>0],['Başla',git]],c:'Geri',git:dAc,canli:()=>{const n=cS.ark.slice(0,4).map(a=>a.kod+a.h+a.acik).join();if(n!=cArk.n){cArk.n=n;dYaz()}cYeniDavet()}}));cArk.n=cS.ark.slice(0,4).map(a=>a.kod+a.h+a.acik).join();
-  if(!save.canli)cKayit().then(()=>{kur();if(cPanel&&!$('dkod').hidden)dYaz();cYokla(1)}).catch(e=>{hata=cHata(e);if(cPanel&&!$('dkod').hidden)dYaz()});else cYokla(1)}
+  if(!save.canli)cKayit().then(()=>{kur();if(cPanel&&!$('dkod').hidden)dYaz();cYokla(1)}).catch(e=>{hata=cHata(e);if(cPanel&&!$('dkod').hidden)dYaz()});else cKisa().then(()=>{if(g?.k!=save.canli?.kod){kur();if(cPanel&&!$('dkod').hidden)dYaz()}cYokla(1)})}
 let cIs=0;
 function cCagir(k){if(cIs)return;cIs=1;const bas=dYaz;cKayit().then(()=>rpc('cagir',{p_rakip:k})).then(j=>{const m=cMac(j.id);if(!m)throw Error('ag');if($('duel').hidden||dYaz!=bas&&!m.kabul){if(!m.kabul&&!m.ben.length)rpc('kapat',{p_id:m.id}).catch(()=>0);return}m.kabul||m.ben.length?m.ben.length<5?cOyna(m):cSon(m.id):cBekle(m.id)}).catch(e=>{if($('duel').hidden||dYaz!=bas)return;cAlan=String(k);cArk(cHata(e))}).finally(()=>cIs=0)}
 /* Davet gitti: arkadaş kabul edince ikisi birden başlar */
@@ -1065,12 +1067,12 @@ function cSon(id){const bak=()=>{const m=cMac(id);if(m?.sonuc!=null){cBitti(m);r
 function cBitti(m){cGor.add(m.id);if(!m.gordum)rpc('gordum',{p_id:m.id}).catch(()=>0);const p=[dTop(m.ben),dTop(m.o)],k=m.sonuc,a=cS.ark.find(a=>a.kod==m.rakip);
   if(k<1)nota(SEVIN);else nota(UZUL,.8,.15,late?.3:0)
   dPano(()=>({h:k<0?'Berabere!':k?'Arkadaşın kazandı!':'Sen kazandın!',m:(m.dustu?t(m.dustu=='o'?'Arkadaşın oyundan düştü':'Oyundan düştün'):'')+(m.dustu&&a?'. ':'')+(a?`${t('Galibiyet')}: ${a.g} - ${a.m}`:''),yuz:dYuz(k),rh:m.rh,puan:m.dustu?null:p,b:[['Yeni düello',()=>cCagir(m.rakip)]],canli:()=>{const d=cS.davet.find(d=>d.kod==m.rakip&&!cRed.has(d.id));if(d)cDavet(d)}}))}
-function cProfil(){let g=null,h='';const kur=()=>{if(save.canli&&!g)g=dYolla(cYaz(save.canli.kod),0,'Kodu gönder')};kur();dPano(()=>({h:'Profilim',hay:1,e1:h||g?.m||'Senin kodun',kod:save.canli?cYaz(save.canli.kod):'···',b:[g?g.b():['Bağlanıyor',()=>0]],c:'Tamam'}));cKayit().then(()=>{kur();if(!$('duel').hidden)dYaz?.();cYokla(1)}).catch(e=>{h=cHata(e);if(!$('duel').hidden)dYaz?.()})}
+function cProfil(){let g=null,h='';const kur=()=>{if(save.canli&&(!g||g.k!=save.canli.kod)){g=dYolla(cYaz(save.canli.kod),0,'Kodu gönder');g.k=save.canli.kod}};kur();dPano(()=>({h:'Profilim',hay:1,e1:h||g?.m||'Senin kodun',kod:save.canli?cYaz(save.canli.kod):'···',b:[g?g.b():['Bağlanıyor',()=>0]],c:'Tamam'}));cKayit().then(cKisa).then(()=>{kur();if(!$('duel').hidden)dYaz?.();cYokla(1)}).catch(e=>{h=cHata(e);if(!$('duel').hidden)dYaz?.()})}
 if(CANLI&&location.hostname!='localhost'&&'serviceWorker'in navigator)addEventListener('load',()=>setTimeout(()=>navigator.serviceWorker.register('sw.js').catch(()=>0),2500));
 if(CANLI){document.addEventListener('visibilitychange',()=>cYokla(1));addEventListener('pointerdown',()=>{if(Date.now()-cBos>6e5)setTimeout(()=>cYokla(1));cBos=Date.now()},true);
   /* Arkadaşın gönderdiği link kodu da taşır: ?d=123456 */
-  const k=new URLSearchParams(location.search).get('d');if(/^\d{6}$/.test(k||'')){history.replaceState(null,'',location.pathname);const z=setInterval(()=>{if($('studyo')||!window.esitbol?.ready||$('ev').hidden||!$('duel').hidden)return;clearInterval(z);if(+k!=save.canli?.kod){cAlan=cYaz(k);cArk()}},300)}
-  setTimeout(()=>cYokla(1),1500)}
+  const k=new URLSearchParams(location.search).get('d');if(/^\d{4,6}$/.test(k||'')){history.replaceState(null,'',location.pathname);const z=setInterval(()=>{if($('studyo')||!window.esitbol?.ready||$('ev').hidden||!$('duel').hidden)return;clearInterval(z);if(+k!=save.canli?.kod){cAlan=cYaz(k);cArk()}},300)}
+  cKisa();setTimeout(()=>cKisa().then(()=>cYokla(1)),1500)}
 /* Düellodan çıkınca tek kişilik oyunda kalınan bölüm geri gelir */
 function dCik(){const oynandi=lvl&&/^Tur /.test(lvl.n);duel=dYaz=cPanel=null;setTimeout(cKapi,600);$('app').classList.remove('duelde');$('duel').hidden=true;$('ev').hidden=false;if(oynandi)load(Math.min(+save.i||0,reach()));evYaz()}
 /* Tezgâh görselinde (1376x379) alt paneller 254. pikselde başlar, ortadaki ikisinin merkezleri 117,5 piksel aralıklıdır */
