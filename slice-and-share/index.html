@@ -232,7 +232,11 @@ const yemek=new Set(FOODS);
 const WHO='ayi tavsan kedi fare panda koala kurbaga domuz penguen fil aslan baykus'.split(' ');
 const BASE='tabak tabakcik cekirdek cilek ezik bicak balon kuyruk yildiz dugme catal sofrabicak'.split(' '),I={},wait={},foodUse=[];
 /* Görsel gerektiğinde iner ve çözülür; başarısız olursa sonraki istekte yeniden denenir */
-const get=k=>I[k]?Promise.resolve():wait[k]??=new Promise(ok=>{const im=new Image(),end=v=>{if(v)I[k]=im;delete wait[k];ok()};im.onload=async()=>{let b=im;try{b=await createImageBitmap(im)}catch(_){try{await im.decode()}catch(_){}}if(b!==im&&!b.width)b=im;I[k]=b;end(0);if(lvl&&!busy)ayikla()};im.onerror=()=>end(0);im.src='img/'+k+'.webp'});
+/* Cevap vermeyen istek oyunu bekletmesin: 7 saniyede bir yeni istek açılır, ilk gelen kullanılır. Çözücü takılırsa resmin kendisi kullanılır */
+const get=k=>I[k]?Promise.resolve():wait[k]??=new Promise(ok=>{let bitti=0,acik=0,z=0;const son=()=>{if(bitti)return;bitti=1;clearTimeout(z);delete wait[k];ok()},iste=n=>{const im=new Image();acik++;
+  im.onload=async()=>{if(bitti)return;let b=im;const c=createImageBitmapVar(im);if(c)b=await Promise.race([c.catch(()=>im),new Promise(r=>setTimeout(()=>r(im),2500))]);else try{await Promise.race([im.decode(),new Promise(r=>setTimeout(r,2500))])}catch(_){}if(bitti){b.close?.();return}if(b!==im&&!b.width)b=im;I[k]=b;son();if(lvl&&!busy)ayikla()};
+  im.onerror=()=>{if(!--acik)son()};im.src='img/'+k+'.webp'+(n?'?r='+n:'');clearTimeout(z);z=setTimeout(()=>{if(bitti)return;n<4?iste(n+1):son()},7000)};iste(0)});
+const createImageBitmapVar=im=>{try{return createImageBitmap(im)}catch(_){return null}};
 const needs=l=>[l.f+'-'+l.s,'mekan'+l.v,'tezgah'+l.v,...({ari:['ari'],bulut:['bulut1','bulut2'],fener:['fener']}[l.k]||[]),...l.who.map(n=>n+'-normal')],sonra=l=>l.who.flatMap(n=>[n+'-mutlu',n+'-uzgun']);
 /* Bellek: yalnız bu bölümün, sıradaki iki bölümün ve son birkaç yiyeceğin görseli tutulur; gerisi hemen bırakılır */
 const buyuk=/^(mekan|tezgah)\d$/;
@@ -610,8 +614,8 @@ const sesYap=(ad,j)=>sesD[ad+j]??=SES.son(SES[ad](SR),SES.guc[ad]);
 function acSes(){try{if(!ac){ac=new AudioContext();const f=ac.createBiquadFilter(),k=ac.createDynamicsCompressor(),o=ac.createConvolver(),w=ac.createGain(),h=ac.sampleRate,n=h*.45|0,b=ac.createBuffer(1,n,h),d=b.getChannelData(0);let y=0;for(let i=0;i<n;i++){y+=((Math.random()*2-1)*Math.exp(-i/h/.085)-y)*.25;d[i]=y}
   f.type='lowpass';f.frequency.value=5200;k.threshold.value=-14;k.ratio.value=4;o.buffer=b;w.gain.value=.3;o.connect(w).connect(f).connect(k).connect(ac.destination);sesCik=f;sesOda=o}if(ac.state!='running')ac.resume()}catch(_){}}
 /* v: yükseklik, r: perde çarpanı, at: gecikme (sn), oda: yankı payı */
-function ses(ad,v=1,r=1,at=0){if(mute||!ac||!sesCik)return;const j=Math.random()*(SES.cesit[ad]||1)|0,h=sesYap(ad,j);let b=h.b;if(!b){b=h.b=ac.createBuffer(1,h.length,SR);b.getChannelData(0).set(h)}
-  const s=ac.createBufferSource(),a=ac.createGain();s.buffer=b;s.playbackRate.value=r*(ad=='mar'?1:.96+Math.random()*.08);a.gain.value=v;s.connect(a);a.connect(sesCik);a.connect(sesOda);s.start(ac.currentTime+at)}
+function ses(ad,v=1,r=1,at=0){if(mute||!ac||!sesCik)return;try{const j=Math.random()*(SES.cesit[ad]||1)|0,h=sesYap(ad,j);let b=h.b;if(!b){b=h.b=ac.createBuffer(1,h.length,SR);b.getChannelData(0).set(h)}
+  const s=ac.createBufferSource(),a=ac.createGain();s.buffer=b;s.playbackRate.value=r*(ad=='mar'?1:.96+Math.random()*.08);a.gain.value=v;s.connect(a);a.connect(sesCik);a.connect(sesOda);s.start(ac.currentTime+at)}catch(_){}}
 /* marimba notaları: frekanslar sırayla, ara saniye */
 const nota=(l,v=1,ara=.09,at=0)=>l.forEach((f,i)=>ses('mar',v,f/523.25,at+i*ara)),SEVIN=[523.25,659.26,783.99,1046.5],UZUL=[392,329.63,261.63],BASLA=[523.25,783.99];
 for(const o of['pointerdown','pointerup','click'])addEventListener(o,acSes,true);
@@ -639,9 +643,9 @@ function start(l){
   $('name').textContent=ad(l.n);ipucu(l.tip);$('res').hidden=true;hud();
 }
 /* Bölümün görselleri hazırsa hemen, değilse iner inmez başlar; sonra sıradaki iki bölüm arka planda iner */
-let busy=false,turn=0,ahead=0;
-function open(l,then){const my=++turn,ks=needs(l).filter(k=>!I[k]),run=()=>{busy=false;clearTimeout(lt);$('load').dataset.hazir=1;delete $('load').dataset.kop;if(!$('load').dataset.acilis)$('load').hidden=true;then?.();start(l);layout();$('menu').hidden=$('pause').hidden=true;ayikla();sonra(l).forEach(get);clearTimeout(ahead);ahead=setTimeout(()=>{if(document.hidden)return;for(const d of[1,2]){const n=idx+d;if(!endless&&n<LEVELS.length)needs(norm(LEVELS[n],n)).forEach(get)}ayikla()},500)};
-  let lt=0;if(!ks.length)return run();busy=true;lt=setTimeout(()=>{if(!$('load').dataset.acilis)$('bar').removeAttribute('value');$('load').hidden=false},250);const dene=()=>Promise.all(ks.map(get)).then(()=>{if(my!=turn)return clearTimeout(lt);if(ks.every(k=>I[k]))return run();$('lt').textContent=t('Bağlantı yok, yeniden deneniyor');$('load').dataset.kop=1;$('bar').removeAttribute('value');$('load').hidden=false;setTimeout(dene,1500)});$('lt').textContent=t('Hamur yoğruluyor');dene()}
+let busy=false,turn=0,ahead=0,lt=0;
+function open(l,then){clearTimeout(lt);const my=++turn,ks=needs(l).filter(k=>!I[k]),run=()=>{busy=false;clearTimeout(lt);$('load').dataset.hazir=1;delete $('load').dataset.kop;if(!$('load').dataset.acilis)$('load').hidden=true;then?.();start(l);layout();$('menu').hidden=$('pause').hidden=true;ayikla();sonra(l).forEach(get);clearTimeout(ahead);ahead=setTimeout(()=>{if(document.hidden)return;for(const d of[1,2]){const n=idx+d;if(!endless&&n<LEVELS.length)needs(norm(LEVELS[n],n)).forEach(get)}ayikla()},500)};
+  if(!ks.length)return run();busy=true;lt=setTimeout(()=>{if(!$('load').dataset.acilis)$('bar').removeAttribute('value');$('load').hidden=false},250);const dene=()=>Promise.all(ks.map(get)).then(()=>{if(my!=turn)return;if(ks.every(k=>I[k]))return run();$('lt').textContent=t('Bağlantı yok, yeniden deneniyor');$('load').dataset.kop=1;$('bar').removeAttribute('value');$('load').hidden=false;setTimeout(dene,1500)});$('lt').textContent=t('Hamur yoğruluyor');dene()}
 /* Bölümler sırayla açılır: en az bir yıldız alınmayan ilk bölüm, oynanabilecek son bölümdür */
 const reach=()=>{let i=0;while(i<LEVELS.length-1&&save.stars[i]>0)i++;return i};
 function tanit(v){const k=MEKAN[v].kural;save.mekan=v;store();$('mn').textContent=t(NAMES[v]);$('mk').innerHTML=`<b>${t(KURAL[k][0])}</b><br>${t(KURAL[k][1])}`;$('mekan').style.backgroundImage=`url(img/mekan${v}.webp)`;$('mekan').hidden=false}
